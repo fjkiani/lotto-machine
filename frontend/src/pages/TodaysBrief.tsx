@@ -28,11 +28,7 @@ import { DataWarnings } from '../components/brief/DataWarnings';
 import { IndexStrip } from '../components/brief/IndexStrip';
 import { GateHealthBar } from '../components/brief/GateHealthBar';
 import { MasterBriefPanels } from '../components/brief/MasterBriefPanels';
-
-const MONITOR_URL = import.meta.env.VITE_MONITOR_URL || 
-  (import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1').replace('/api/v1', '');
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
-const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1').replace('/api/v1', '');
+import { API_URL, API_BASE } from '../lib/api';
 
 // ── Interfaces ────────────────────────────────────────────
 
@@ -116,7 +112,7 @@ export function TodaysBrief() {
 
   // ── Fetch brief ────────────────────────────────────────
   const fetchBrief = useCallback(() => {
-    fetch(`${MONITOR_URL}/morning-brief`)
+    fetch(`${API_BASE}/morning-brief`)
       .then(r => r.json())
       .then(data => {
         if (data.error) setError(data.error);
@@ -214,8 +210,8 @@ export function TodaysBrief() {
       setTaData(map);
     });
 
-    // Cluster forward returns
-    fetch(`${API_URL}/axlfi/clusters?universe=sp500`)
+    // Cluster forward returns — use /clusters/scan endpoint
+    fetch(`${API_URL}/axlfi/clusters/scan`)
       .then(r => r.ok ? r.json() : { data: [] })
       .then(d => {
         const map: Record<string, number> = {};

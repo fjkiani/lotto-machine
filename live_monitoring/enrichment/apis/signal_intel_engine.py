@@ -169,9 +169,11 @@ class SignalIntelEngine:
         except Exception as e:
             report["sv_trend_error"] = str(e)
 
-        # ── Q3: Bull Signal Tickers DP Profile ───────────────────────
+        # ── Q3: Bull Signal Tickers DP Profile (CONCURRENT) ────────────
         try:
             if client:
+                from concurrent.futures import ThreadPoolExecutor, as_completed
+                
                 # Get current bull signals from signal differ (no instance needed)
                 bull_tickers = []
                 try:
@@ -182,8 +184,8 @@ class SignalIntelEngine:
                 except Exception:
                     bull_tickers = ["AMAT", "LRCX", "MU", "ODFL", "STX", "WDC"]  # fallback
 
-                ticker_intel = {}
-                for t in bull_tickers[:10]:
+                def _fetch_ticker_dp(t):
+                    """Fetch DP data for a single ticker. Thread-safe."""
                     try:
                         dp = client.get_ticker_latest(t)
                         if dp:
@@ -197,7 +199,7 @@ class SignalIntelEngine:
                             else:
                                 bias = "LOW_SHORT_VOL_BULLISH"
 
-                            ticker_intel[t] = {
+                            return t, {
                                 "sv_pct": float(round(sv, 1)),
                                 "dp_position_dollars": float(dp.dp_position_dollars),
                                 "bias": bias,
@@ -205,6 +207,19 @@ class SignalIntelEngine:
                             }
                     except Exception:
                         pass
+                    return t, None
+
+                # Fetch up to 25 tickers concurrently (8 workers)
+                ticker_intel = {}
+                with ThreadPoolExecutor(max_workers=8) as executor:
+                    futures = {executor.submit(_fetch_ticker_dp, t): t for t in bull_tickers[:25]}
+                    for future in as_completed(futures, timeout=15):
+                        try:
+                            ticker, data = future.result(timeout=3)
+                            if data:
+                                ticker_intel[ticker] = data
+                        except Exception:
+                            pass
 
                 report["bull_signals"] = {
                     "tickers": bull_tickers,

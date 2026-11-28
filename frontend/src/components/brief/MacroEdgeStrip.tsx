@@ -46,6 +46,12 @@ export function MacroEdgeStrip() {
   const nextMeeting = fed?.next_meeting ?? null;
   const daysAway = fed?.days_away ?? null;
   const pCut = fed?.may_p_cut ?? null;
+  const pHike = fed?.may_p_hike ?? null;
+  
+  // Determine if HIKE or CUT should be displayed based on which is higher
+  const showHike = pHike != null && pCut != null && pHike > pCut;
+  const fedProb = showHike ? pHike : pCut;
+  const fedAction = showHike ? 'HIKE' : 'cut';
 
   return (
     <div
@@ -135,12 +141,12 @@ export function MacroEdgeStrip() {
           {daysAway != null && (
             <span className="text-[10px] font-mono text-zinc-500">({daysAway}d)</span>
           )}
-          {pCut != null && (
+          {fedProb != null && (
             <span
               className="text-[10px] font-mono font-black"
-              style={{ color: pCut > 50 ? '#10b981' : '#a1a1aa' }}
+              style={{ color: showHike ? '#f43f5e' : (fedProb > 50 ? '#10b981' : '#a1a1aa') }}
             >
-              cut {Math.round(pCut * 100)}%
+              {fedAction} {Math.round(fedProb * 100)}%
             </span>
           )}
         </div>
