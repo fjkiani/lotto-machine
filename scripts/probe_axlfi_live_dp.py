@@ -109,7 +109,7 @@ def _probe_ticker(client, symbol: str) -> Dict[str, Any]:
     raw = None
     err = None
     try:
-        raw = client.get_ticker_detail_raw(symbol, window=10)
+        raw = client.get_ticker_detail_raw(symbol, window=60)
     except Exception as exc:
         err = f"{type(exc).__name__}: {exc}"
     meta = dict(getattr(client, "last_fetch_meta", {}) or {})
@@ -494,6 +494,83 @@ def _public_gate_rows(public: Dict[str, Any]) -> List[Dict[str, Any]]:
     return rows
 
 
+def _jwt_expiry() -> Dict[str, Any]:
+    """Bool/expiry only. Never returns the token."""
+    import base64
+
+    raw = (os.environ.get("AXLFI_ACCESS_TOKEN") or os.environ.get("AXLFI_SESSION_COOKIE") or os.environ.get("AXLFI_PRO_COOKIE") or "").strip()
+    if raw.lower().startswith("bearer "):
+        raw = raw[7:].strip()
+    parts = raw.split(".")
+    if len(parts) < 2 or not raw.startswith("eyJ"):
+        return {"jwtish": raw.startswith("eyJ"), "expired": None}
+    pad = parts[1] + "=" * (-len(parts[1]) % 4)
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(pad))
+    except Exception:
+        return {"jwtish": True, "expired": None}
+    exp = payload.get("exp")
+    now = int(datetime.now(timezone.utc).timestamp())
+    if not isinstance(exp, (int, float)):
+        return {"jwtish": True, "expired": None}
+    return {
+        "jwtish": True,
+        "expired": exp < now,
+        "secs_left": int(exp - now),
+    }
+
+
+def _signal_row(sig: Dict[str, Any]) -> Dict[str, Any]:
+    regime = ((sig.get("public_enrichment") or {}).get("features") or {}).get("regime") or {}
+    risk = abs((sig.get("entry_price") or 0) - (sig.get("stop_price") or 0))
+    reward = abs((sig.get("target_price") or 0) - (sig.get("entry_price") or 0))
+    rr = sig.get("risk_reward")
+    if rr is None and risk:
+        rr = round(reward / risk, 1)
+    return {
+        "symbol": sig.get("symbol"),
+        "action": sig.get("action"),
+        "confidence": sig.get("confidence"),
+        "entry": sig.get("entry_price"),
+        "stop": sig.get("stop_price"),
+        "target": sig.get("target_price"),
+        "rr": rr,
+        "regime_tier": (regime or {}).get("label") or (regime or {}).get("level"),
+        "data_freshness": sig.get("data_freshness"),
+        "http_status": (sig.get("fetch_meta") or {}).get("http_status"),
+        "confluence_breakdown": sig.get("confluence_breakdown") or [],
+        "as_of_data": sig.get("as_of_data"),
+    }
+
+
+def _write_edge_pack(client, pack: Dict[str, Any]) -> Path:
+    """Live multi-ticker confluence table. No secrets."""
+    from backend.app.signals.sources.darkpool_source import fetch_darkpool_universe
+
+    signals = fetch_darkpool_universe(regime_tier=1)
+    rows = [_signal_row(s) for s in signals]
+    live_rows = [r for r in rows if r.get("data_freshness") == "LIVE" and r.get("http_status") == 200]
+    edge = {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "jwt": _jwt_expiry(),
+        "cookie_env_present": True,
+        "sellable": bool(pack.get("sellable")) and bool(live_rows),
+        "pack_verdict": pack.get("verdict"),
+        "signals": rows,
+        "live_signals": live_rows,
+    }
+    ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+    out = ARTIFACTS_DIR / "HF_LIVE_EDGE_PACK.json"
+    text = json.dumps(edge, indent=2) + "\n"
+    out.write_text(text, encoding="utf-8")
+    if ARTIFACTS_DIR == Path("/opt/cursor/artifacts"):
+        repo_out = REPO_ROOT / "artifacts" / "HF_LIVE_EDGE_PACK.json"
+        repo_out.parent.mkdir(parents=True, exist_ok=True)
+        repo_out.write_text(text, encoding="utf-8")
+    print(f"EDGE_PACK: {out} live_rows={len(live_rows)} total={len(rows)}")
+    return out
+
+
 def main() -> int:
     cookie_flags = _cookie_flags()
     envfile_flags = _envfile_cookie_flags()
@@ -572,15 +649,13 @@ def main() -> int:
         print(f"PACK: {pack_path}")
         return 1
 
-    # Cookie present — Pro darkpools live probe
+    # Cookie present — Pro darkpools live probe (indexes). Outliers go in the edge pack.
     probes: List[Dict[str, Any]] = []
-    for sym in ("SPY", "QQQ"):
+    for sym in ("SPY", "QQQ", "IWM"):
         probes.append(_probe_ticker(client, sym))
 
     single = _leaderboard_single_name(client)
-    if single and single not in ("SPY", "QQQ"):
-        probes.append(_probe_ticker(client, single))
-    else:
+    if single in ("SPY", "QQQ", "IWM"):
         single = None
 
     pack = _live_pack(
@@ -591,6 +666,7 @@ def main() -> int:
         public_enrichment=public,
     )
     pack_path.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
+    _write_edge_pack(client, pack)
 
     gate_rows = [
         {

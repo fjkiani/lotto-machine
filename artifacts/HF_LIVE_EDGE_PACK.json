@@ -1,0 +1,30 @@
+{
+  "generated_at_utc": "2026-11-28T14:35:57.856832+00:00",
+  "jwt": {
+    "jwtish": true,
+    "expired": true,
+    "secs_left": -898
+  },
+  "cookie_env_present": true,
+  "sellable": false,
+  "pack_verdict": "NOT_SELLABLE",
+  "signals": [
+    {
+      "symbol": "SPY",
+      "action": "LONG",
+      "confidence": 95.0,
+      "entry": 716.7,
+      "stop": 711.68,
+      "target": 727.45,
+      "rr": 2.1,
+      "regime_tier": null,
+      "data_freshness": "PAYWALL_FALLBACK",
+      "http_status": 403,
+      "confluence_breakdown": [
+        "Squeeze/FTD +6: LONG accumulation with elevated SI% (si_pct=None, ftd_spike=True, ftd_persistent=True)"
+      ],
+      "as_of_data": "2026-11-25"
+    }
+  ],
+  "live_signals": []
+}

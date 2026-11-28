@@ -172,6 +172,166 @@ def _fail_closed_layer_summary(
     }
 
 
+def apply_pro_confluence(
+    base_confidence: float,
+    direction: str,
+    dp_improving: bool,
+    features: Optional[Dict[str, Any]],
+) -> Tuple[float, List[str]]:
+    """
+    Bounded confluence on top of DP velocity confidence.
+    Adjustments only when the feature was actually HTTP 200.
+    """
+    conf = float(base_confidence)
+    lines: List[str] = []
+    feat = features or {}
+    direction = (direction or "").upper()
+
+    regime = feat.get("regime") if isinstance(feat.get("regime"), dict) else None
+    insiders = feat.get("insiders") if isinstance(feat.get("insiders"), dict) else None
+    congress = feat.get("congress") if isinstance(feat.get("congress"), dict) else None
+    consensus = (
+        feat.get("institutions_consensus")
+        if isinstance(feat.get("institutions_consensus"), dict)
+        else None
+    )
+
+    insider_long = bool(
+        insiders
+        and insiders.get("http_status") == 200
+        and (insiders.get("cluster_present") or (insiders.get("buy_usd") or 0) > 0)
+    )
+    congress_net = None
+    if congress and congress.get("http_status") == 200 and congress.get("matched") is not False:
+        congress_net = congress.get("net_buys")
+        if congress_net is None and congress.get("net_usd") is not None:
+            congress_net = 1 if float(congress["net_usd"]) > 0 else (-1 if float(congress["net_usd"]) < 0 else 0)
+    congress_long = congress_net is not None and congress_net > 0
+    congress_short = congress_net is not None and congress_net < 0
+    inst_net = None
+    if consensus and consensus.get("http_status") == 200:
+        inst_net = consensus.get("net_usd")
+    inst_long = inst_net is not None and float(inst_net) > 0
+    inst_short = inst_net is not None and float(inst_net) < 0
+
+    long_confirmed = insider_long or congress_long or inst_long
+    short_confirmed = congress_short or inst_short
+
+    hostile = False
+    if regime and regime.get("http_status") == 200:
+        label = str(regime.get("label") or "")
+        level = regime.get("level")
+        try:
+            level_i = int(level) if level is not None else None
+        except (TypeError, ValueError):
+            level_i = None
+        long_flag = regime.get("long")
+        hostile = label in ("Tier 2", "Tier 3") or level_i in (2, 3) or long_flag is False
+        if hostile and direction == "LONG" and not long_confirmed:
+            conf -= 8
+            lines.append(
+                f"Pro regime haircut -8: unconfirmed LONG vs {label or 'regime'} "
+                f"long={long_flag}"
+            )
+        elif hostile and direction == "SHORT":
+            conf += 5
+            lines.append(
+                f"Pro regime +5: SHORT confirmed by {label or 'regime'} long={long_flag}"
+            )
+        else:
+            lines.append(
+                f"Pro regime {label or level_i}: no haircut "
+                f"(direction={direction}, long_confirmed={long_confirmed})"
+            )
+
+    sector = feat.get("sector_dp") if isinstance(feat.get("sector_dp"), dict) else None
+    if sector and sector.get("http_status") == 200 and sector.get("net_usd") is not None:
+        net = float(sector["net_usd"])
+        if net != 0:
+            confirms = (direction == "LONG" and net > 0) or (direction == "SHORT" and net < 0)
+            delta = 5 if confirms else -5
+            conf += delta
+            lines.append(
+                f"Sector DP {sector.get('sector')}: net_usd={net:,.0f} "
+                f"short_pct={sector.get('short_pct')} → {delta:+d} ({'confirms' if confirms else 'opposes'} {direction})"
+            )
+
+    si_fuel = bool(feat.get("si_elevated") or feat.get("ftd_spike") or feat.get("ftd_persistent"))
+    if direction == "LONG" and dp_improving and si_fuel:
+        conf += 6
+        lines.append(
+            "Squeeze/FTD +6: LONG accumulation with elevated SI% "
+            f"(si_pct={feat.get('si_pct')}, ftd_spike={feat.get('ftd_spike')}, "
+            f"ftd_persistent={feat.get('ftd_persistent')})"
+        )
+
+    flow_aligns = (direction == "LONG" and long_confirmed) or (
+        direction == "SHORT" and short_confirmed
+    )
+    if flow_aligns:
+        conf += 6
+        lines.append(
+            "Insider/Congress/13F +6: live confirmation aligns with "
+            f"{direction} (insider_cluster={insider_long}, congress_net={congress_net}, "
+            f"13f_net_usd={inst_net})"
+        )
+
+    conf = max(0.0, min(95.0, conf))
+    return conf, lines
+
+
+INDEXISH = {"SPY", "QQQ", "IWM", "DIA", "VOO", "IVV", "SPX", "NDX"}
+
+
+def _leaderboard_outliers(client, limit: int = 5) -> List[str]:
+    """
+    Up to `limit` non-index names from a live leaderboard, mixing
+    accumulation (SV% < 43, position_usd > 0) and heavy short (SV% > 56).
+    """
+    try:
+        rows = client.get_top_positions(limit=80) or []
+    except Exception as exc:
+        logger.warning("leaderboard outlier lookup failed: %s", exc)
+        return []
+    meta = dict(getattr(client, "last_fetch_meta", {}) or {})
+    if not (
+        meta.get("http_status") == 200
+        and meta.get("source") in ("live", "browser")
+        and not meta.get("paywall")
+    ):
+        return []
+    acc = []
+    dist = []
+    for p in rows:
+        ticker = str(getattr(p, "ticker", "") or "").upper()
+        if not ticker or ticker in INDEXISH:
+            continue
+        sv = float(getattr(p, "short_volume_pct", 0) or 0)
+        pos = float(getattr(p, "dp_position_dollars", 0) or 0)
+        if sv < 43 and pos > 0:
+            acc.append((sv, ticker))
+        elif sv > 56:
+            dist.append((sv, ticker))
+    acc.sort()
+    dist.sort(reverse=True)
+    picked: List[str] = []
+    i = j = 0
+    while len(picked) < limit and (i < len(acc) or j < len(dist)):
+        if i < len(acc):
+            t = acc[i][1]
+            i += 1
+            if t not in picked:
+                picked.append(t)
+        if len(picked) >= limit:
+            break
+        if j < len(dist):
+            t = dist[j][1]
+            j += 1
+            if t not in picked:
+                picked.append(t)
+    return picked[:limit]
+
+
 def _leaderboard_single_name(client) -> Optional[str]:
     """Pick first non-index ticker from leaderboard (live or cache)."""
     try:
@@ -189,11 +349,10 @@ def _leaderboard_single_name(client) -> Optional[str]:
 
 def fetch_darkpool_universe(regime_tier: int = 1) -> List[dict]:
     """
-    Sellable-universe attempt: SPY + QQQ + 1 single-name from leaderboard.
-    Missing tickers are omitted (caller records HARD BLOCK reasons).
+    SPY + QQQ + IWM, plus up to 5 non-index leaderboard outliers
+    (accumulation SV% < 43 and heavy short SV% > 56).
 
-    When SPY itself is PAYWALL_FALLBACK, skip QQQ/single-name probes — they
-    share the same Pro gate and only burn the /signals parallel budget.
+    When SPY itself is PAYWALL_FALLBACK, skip the rest — they share the Pro gate.
     """
     out: List[dict] = []
     spy_sigs = fetch_darkpool_signals(symbol="SPY", regime_tier=regime_tier)
@@ -202,21 +361,28 @@ def fetch_darkpool_universe(regime_tier: int = 1) -> List[dict]:
     spy_fresh = (spy_sigs[0].get("data_freshness") if spy_sigs else None)
     if spy_fresh == "PAYWALL_FALLBACK":
         logger.warning(
-            "universe HARD BLOCK QQQ + single-name: SPY DarkPoolTrend is "
+            "universe HARD BLOCK QQQ/IWM/outliers: SPY DarkPoolTrend is "
             "PAYWALL_FALLBACK (AXLFI Pro required for /darkpools/ticker)"
         )
         return out
 
-    for sym in ("QQQ",):
+    for sym in ("QQQ", "IWM"):
         out.extend(fetch_darkpool_signals(symbol=sym, regime_tier=regime_tier))
 
     try:
         from live_monitoring.enrichment.apis.stockgrid_client import StockgridClient
 
         client = StockgridClient(cache_ttl=300)
-        single = _leaderboard_single_name(client)
-        if single and single not in ("SPY", "QQQ"):
-            out.extend(fetch_darkpool_signals(symbol=single, regime_tier=regime_tier))
+        outliers = _leaderboard_outliers(client, limit=5)
+        if not outliers:
+            single = _leaderboard_single_name(client)
+            if single:
+                outliers = [single]
+        have = {s.get("symbol") for s in out}
+        for sym in outliers:
+            if sym and sym not in have:
+                out.extend(fetch_darkpool_signals(symbol=sym, regime_tier=regime_tier))
+                have.add(sym)
     except Exception as exc:
         logger.warning("universe leaderboard probe failed: %s", exc)
 
@@ -384,6 +550,14 @@ def fetch_darkpool_signals(symbol: str = "SPY", regime_tier: int = 1) -> List[di
         except Exception as gex_exc:
             logger.warning(f"GEX Layer 2 unavailable: {gex_exc}")
 
+        edge_features = (public_enrichment or {}).get("features") or {}
+        base_confidence, confluence_lines = apply_pro_confluence(
+            base_confidence,
+            direction,
+            dp_improving,
+            edge_features,
+        )
+
         # ── Inputs for sellable pack ───────────────────────────────────────
         summary = raw.get("summary") or {}
         latest = raw.get("latest") or {}
@@ -461,6 +635,10 @@ def fetch_darkpool_signals(symbol: str = "SPY", regime_tier: int = 1) -> List[di
             reasoning_chain.append(
                 f"Option floor: put_wall ${key_levels.get('put_wall', 0)}, call_wall ${key_levels.get('call_wall', 0)}"
             )
+        if confluence_lines:
+            reasoning_chain.extend(confluence_lines)
+        else:
+            reasoning_chain.append("Confluence layers: no live Pro/public feature moved confidence")
         reasoning_chain.append(
             f"Confluence: {direction} @ velocity {velocity:.1f}% → confidence {base_confidence:.1f}%"
         )
@@ -508,6 +686,7 @@ def fetch_darkpool_signals(symbol: str = "SPY", regime_tier: int = 1) -> List[di
             "strategy": "DarkPoolTrend",
             "action": direction,
             "confidence": round(base_confidence, 1),
+            "confluence_breakdown": confluence_lines,
             "entry_price": round(entry, 2),
             "entry_note": entry_note,
             "stop_price": stop,
