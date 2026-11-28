@@ -176,10 +176,29 @@ export function TodaysBrief() {
     ];
     if (allTickers.length === 0) return;
 
-    // Gate signals (confidence scores)
-    fetch(`${MONITOR_URL}/data/gate_signals_today.json`)
-      .then(r => r.ok ? r.json() : [])
-      .then(signals => { if (Array.isArray(signals)) setGateSignals(signals); })
+    // Gate signals (confidence scores) — fetch from live /api/v1/signals instead of static JSON
+    fetch(`${API_URL}/signals`)
+      .then(r => r.ok ? r.json() : { signals: [] })
+      .then(data => {
+        const signals = data.signals || data || [];
+        if (Array.isArray(signals)) {
+          // Map live signals to gate signal format
+          const mapped = signals.map((s: any) => ({
+            ticker: s.symbol || s.ticker,
+            direction: s.action === 'BUY' ? 'LONG' : s.action === 'SELL' ? 'SHORT' : s.direction,
+            confidence: s.confidence || s.score || 50,
+            status: s.status || 'active',
+            entry: s.entry_price || s.entry,
+            stop: s.stop_loss || s.stop,
+            target: s.take_profit || s.target,
+            source: s.source || 'live-api',
+            vwap_confirmed: s.vwap_confirmed || s.alpaca_vwap,
+            catalyst: s.catalyst || s.news_catalyst,
+            valuation_upside: s.valuation_upside || s.fmp_upside,
+          }));
+          setGateSignals(mapped);
+        }
+      })
       .catch(() => {});
 
     // TA consensus for each ticker (parallel)

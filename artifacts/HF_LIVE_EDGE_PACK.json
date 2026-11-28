@@ -1,0 +1,238 @@
+{
+  "sellable": true,
+  "timestamp": "2026-11-28T14:59:24.189150+00:00",
+  "tests": {
+    "stockgrid": {
+      "api": "stockgrid",
+      "method": "get_short_volume_pct",
+      "passed": true,
+      "sample": {
+        "symbol": "SPY",
+        "short_volume_pct": 50.84
+      },
+      "http_status": 200
+    },
+    "fmp": {
+      "api": "fmp",
+      "method": "get_summary",
+      "passed": true,
+      "sample": {
+        "symbol": "SPY",
+        "price": 728.32,
+        "target_consensus": null,
+        "upside_pct": null,
+        "consensus": "NEUTRAL"
+      },
+      "http_status": 200
+    },
+    "alpaca": {
+      "api": "alpaca",
+      "method": "get_vwap_snapshot",
+      "passed": true,
+      "sample": {
+        "symbol": "SPY",
+        "price": 728.35,
+        "vwap": 725.052349,
+        "premium_pct": 0.455,
+        "is_premium": true,
+        "volume": 1105628
+      },
+      "http_status": 200
+    },
+    "catalyst": {
+      "api": "catalyst_reranker",
+      "method": "get_catalyst_signal",
+      "passed": true,
+      "finnhub_status": 200,
+      "cohere_status": 200,
+      "sample": {
+        "symbol": "AAPL",
+        "adjustment": 0,
+        "catalyst_count": 0
+      }
+    },
+    "cme": {
+      "api": "cme",
+      "method": "test_oauth",
+      "passed": true,
+      "token_acquired": true,
+      "http_status": 200
+    },
+    "axlfi": {
+      "api": "axlfi",
+      "method": "wave2_routes",
+      "passed": true,
+      "routes_found": [
+        "/axlfi/regime/state",
+        "/axlfi/insiders/clusters",
+        "/axlfi/backtester/metrics"
+      ],
+      "http_status": 200
+    },
+    "darkpool": {
+      "api": "darkpool_source",
+      "method": "apply_pro_confluence",
+      "passed": true,
+      "sample": {
+        "input_confidence": 50.0,
+        "output_confidence": 55.0,
+        "adjustment_count": 1,
+        "adjustments": [
+          "Alpaca VWAP +5: Above intraday VWAP +0.46% \u2192 +5 LONG conf (tape confirms)"
+        ]
+      },
+      "http_status": 200
+    }
+  },
+  "summary": {
+    "total": 7,
+    "passed": 7,
+    "failed": 0
+  },
+  "regime_state": {
+    "tier": null,
+    "level": null,
+    "long": null,
+    "long_share_pct": 74.54832234012045,
+    "http_status": 200
+  },
+  "universe_signals": [
+    {
+      "symbol": "SPY",
+      "action": "SHORT",
+      "confidence": 95.0,
+      "entry_price": 728.32,
+      "stop_price": 733.42,
+      "target_price": 717.4,
+      "risk_reward_ratio": null,
+      "freshness": null,
+      "reasoning_chain": [
+        "Regime Tier 1: longs permitted",
+        "DP 5d trend: 24,973,614,137 \u2192 15,850,336,760 block position (AXLFI) (36.5% distribution)",
+        "Price 5d: $689.81 \u2192 $728.32 (+5.6%)",
+        "Divergence: YES \u2014 institutional accumulation detected",
+        "Freshness: LIVE (as_of_data=2026-11-27, fetch=live, http=200)"
+      ]
+    },
+    {
+      "symbol": "QQQ",
+      "action": "SHORT",
+      "confidence": 83.8,
+      "entry_price": 650.99,
+      "stop_price": 655.55,
+      "target_price": 641.23,
+      "risk_reward_ratio": null,
+      "freshness": null,
+      "reasoning_chain": [
+        "Regime Tier 1: longs permitted",
+        "DP 5d trend: 37,457,818,350 \u2192 33,189,508,634 block position (AXLFI) (11.4% distribution)",
+        "Price 5d: $608.45 \u2192 $650.99 (+7.0%)",
+        "Divergence: YES \u2014 institutional accumulation detected",
+        "Freshness: LIVE (as_of_data=2026-11-27, fetch=live, http=200)"
+      ]
+    },
+    {
+      "symbol": "IWM",
+      "action": "SHORT",
+      "confidence": 75.6,
+      "entry_price": 273.79,
+      "stop_price": 275.71,
+      "target_price": 269.68,
+      "risk_reward_ratio": null,
+      "freshness": null,
+      "reasoning_chain": [
+        "Regime Tier 1: longs permitted",
+        "DP 5d trend: 10,740,336,755 \u2192 9,955,160,636 block position (AXLFI) (7.3% distribution)",
+        "Price 5d: $256.61 \u2192 $273.79 (+6.7%)",
+        "Divergence: YES \u2014 institutional accumulation detected",
+        "Freshness: LIVE (as_of_data=2026-11-27, fetch=live, http=200)"
+      ]
+    },
+    {
+      "symbol": "AJG",
+      "action": "SHORT",
+      "confidence": 95.0,
+      "entry_price": 292.5,
+      "stop_price": 294.55,
+      "target_price": 288.11,
+      "risk_reward_ratio": null,
+      "freshness": null,
+      "reasoning_chain": [
+        "Regime Tier 1: longs permitted",
+        "DP 5d trend: 724,588,854 \u2192 496,811,386 block position (AXLFI) (31.4% distribution)",
+        "Price 5d: $279.26 \u2192 $292.50 (+4.7%)",
+        "Divergence: YES \u2014 institutional accumulation detected",
+        "Freshness: LIVE (as_of_data=2026-11-27, fetch=live, http=200)"
+      ]
+    },
+    {
+      "symbol": "ABNB",
+      "action": "LONG",
+      "confidence": 93.0,
+      "entry_price": 179.16,
+      "stop_price": 177.91,
+      "target_price": 181.85,
+      "risk_reward_ratio": null,
+      "freshness": null,
+      "reasoning_chain": [
+        "Regime Tier 1: longs permitted",
+        "DP 5d trend: 193,514,901 \u2192 741,469,280 block position (AXLFI) (283.2% accumulation)",
+        "Price 5d: $170.36 \u2192 $179.16 (+5.2%)",
+        "Divergence: NO \u2014 DP and price aligned",
+        "Freshness: LIVE (as_of_data=2026-11-27, fetch=live, http=200)"
+      ]
+    },
+    {
+      "symbol": "QCOM",
+      "action": "SHORT",
+      "confidence": 95.0,
+      "entry_price": 179.27,
+      "stop_price": 180.52,
+      "target_price": 176.58,
+      "risk_reward_ratio": null,
+      "freshness": null,
+      "reasoning_chain": [
+        "Regime Tier 1: longs permitted",
+        "DP 5d trend: 784,644,963 \u2192 597,883,302 block position (AXLFI) (23.8% distribution)",
+        "Price 5d: $149.94 \u2192 $179.27 (+19.6%)",
+        "Divergence: YES \u2014 institutional accumulation detected",
+        "Freshness: LIVE (as_of_data=2026-11-27, fetch=live, http=200)"
+      ]
+    },
+    {
+      "symbol": "LIN",
+      "action": "LONG",
+      "confidence": 93.0,
+      "entry_price": 532.61,
+      "stop_price": 528.88,
+      "target_price": 540.6,
+      "risk_reward_ratio": null,
+      "freshness": null,
+      "reasoning_chain": [
+        "Regime Tier 1: longs permitted",
+        "DP 5d trend: 228,983,147 \u2192 712,230,005 block position (AXLFI) (211.0% accumulation)",
+        "Price 5d: $502.83 \u2192 $532.61 (+5.9%)",
+        "Divergence: NO \u2014 DP and price aligned",
+        "Freshness: LIVE (as_of_data=2026-11-27, fetch=live, http=200)"
+      ]
+    },
+    {
+      "symbol": "OMC",
+      "action": "SHORT",
+      "confidence": 74.8,
+      "entry_price": 92.23,
+      "stop_price": 92.88,
+      "target_price": 90.85,
+      "risk_reward_ratio": null,
+      "freshness": null,
+      "reasoning_chain": [
+        "Regime Tier 1: longs permitted",
+        "DP 5d trend: 729,649,817 \u2192 679,206,698 block position (AXLFI) (6.9% distribution)",
+        "Price 5d: $85.18 \u2192 $92.23 (+8.3%)",
+        "Divergence: YES \u2014 institutional accumulation detected",
+        "Freshness: LIVE (as_of_data=2026-11-27, fetch=live, http=200)"
+      ]
+    }
+  ],
+  "universe_signals_count": 8
+}

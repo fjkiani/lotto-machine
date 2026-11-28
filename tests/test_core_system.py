@@ -9,11 +9,11 @@ import asyncio
 import sys
 import os
 
-# Add core directory to path
-sys.path.append(os.path.join(os.path.dirname(__file__), 'core'))
+# Add root directory to path
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import logging
-from filters.dp_aware_signal_filter import DPAwareSignalFilter
+from core.filters.dp_aware_signal_filter import DPAwareSignalFilter
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)

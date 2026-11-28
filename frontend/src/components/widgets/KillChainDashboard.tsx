@@ -20,7 +20,6 @@ import {
 } from '../killchain';
 import type { MonitorResponse, KillChainData, AiBriefingItem, KillChainScanParity } from '../killchain';
 
-// Fallback kill chain shape when the API hasn't responded yet
 const EMPTY_KC: KillChainData = {
   score: 0,
   verdict: 'WAITING',
@@ -42,39 +41,8 @@ const LAYERS = [
   { title: 'Layer 3: Sell Volume (DVR)', key: 'layer_3' as const },
 ];
 
-const KC_API_BASE = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000/api/v1';
+const KC_API_BASE = (import.meta as any).env?.VITE_API_URL || '/api/v1';
 const KC_ANALYZE_URL = `${KC_API_BASE}/oracle/analyze`;
-const GROQ_API_URL   = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL     = 'llama-3.3-70b-versatile';
-
-const DEV_SYSTEM_PROMPT =
-  'You are the Zeta Kill Chain Oracle — a lead quant analyst for a high-frequency institutional trading desk. ' +
-  'You receive LIVE Kill Chain confluence data in structured format. ' +
-  'Cross-reference all layers and explain WHY the current state creates or denies a high-conviction trade setup. ' +
-  'GUARDRAIL: Do NOT override discrete signals — if a layer shows triggered=false, do not say it is firing. ' +
-  'Only summarize confluence, highlight contradictions, and map to trade implications. ' +
-  'Reference actual numbers. Use ≤5 sharp bullet points.';
-
-function buildDevQuery(ctx: any): string {
-  const layerCount = ctx.layers?.length || 3;
-  const layerLines = ctx.layers?.map((l: any, i: number) => {
-    const status = l.triggered ? '✅ PASS' : '❌ FAIL';
-    const val = typeof l.value === 'number' ? l.value.toFixed(3) : l.value;
-    return `  Layer ${i + 1} — ${l.name}: ${status}  |  ${val} ${l.unit}  |  Signal: ${l.signal}`;
-  }) || [];
-  return [
-    '══ KILL CHAIN STATE SNAPSHOT ══',
-    `Score: ${ctx.score}  |  Verdict: ${ctx.verdict}  |  Direction: ${ctx.direction}`,
-    `Confluence: ${ctx.confluence}  |  Armed: ${ctx.armed ? 'YES 🔴' : 'NO ⚫'}`,
-    `Triggered: ${ctx.triggered_count}/${layerCount} layers`,
-    ctx.spy_spot ? `SPY Spot: $${ctx.spy_spot.toFixed(2)}` : '',
-    '',
-    '══ CONFLUENCE LAYERS ══',
-    ...layerLines,
-    '',
-    `Analyze in context of ${layerCount} layers. Summarize confluence. Highlight contradictions. Map to trade action.`,
-  ].join('\n');
-}
 
 export function KillChainDashboard() {
   const [data, setData]               = useState<MonitorResponse | null>(null);
@@ -89,7 +57,6 @@ export function KillChainDashboard() {
   const [staticAnalysis, setStaticAnalysis] = useState<string | null>(null);
   const [staticLoading, setStaticLoading]   = useState(true);
 
-  // Fallback oracle fetch logic for side-panel
   useEffect(() => {
     if (!data) return;
     if (oracle.loading) return;
@@ -147,33 +114,7 @@ export function KillChainDashboard() {
         }
         throw new Error(`oracle/analyze returned ${res.status}`);
       } catch {
-        // PATH 3: Dev Groq fallback
-        const devKey = (import.meta as any).env?.VITE_GROQ_API_KEY ?? '';
-        if (!devKey) {
-          setStaticAnalysis('ORACLE_UPLINK_FAILURE: Backend oracle unreachable. No dev key configured.');
-          setStaticLoading(false);
-          return;
-        }
-        try {
-          const res = await fetch(GROQ_API_URL, {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${devKey}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model: GROQ_MODEL,
-              messages: [
-                { role: 'system', content: DEV_SYSTEM_PROMPT },
-                { role: 'user',   content: buildDevQuery(snapshotContext) },
-              ],
-              temperature: 0.35,
-              max_tokens: 700,
-            }),
-          });
-          const json = await res.json();
-          const text = json?.choices?.[0]?.message?.content ?? '';
-          setStaticAnalysis(text || `ORACLE_UPLINK_FAILURE: ${json?.error?.message ?? 'No content.'}`);
-        } catch (e: any) {
-          setStaticAnalysis(`ORACLE_UPLINK_FAILURE: ${e?.message ?? 'All oracle paths failed.'}`);
-        }
+        setStaticAnalysis('Oracle analysis unavailable. Backend endpoint unreachable.');
         setStaticLoading(false);
       }
     };
@@ -208,7 +149,6 @@ export function KillChainDashboard() {
     return () => clearInterval(id);
   }, [fetchData]);
 
-  // ── States ──────────────────────────────────────────────────────────
   if (loading && !data) return <LoadingScreen />;
   if (error && !data)   return <ErrorScreen message={error} onRetry={fetchData} />;
   if (!data)            return null;
@@ -216,7 +156,6 @@ export function KillChainDashboard() {
   const kc = data.kill_chain ?? EMPTY_KC;
   const spotPrice = data.current_state?.spy_price ?? 0;
 
-  /** Full snapshot passed to every Oracle call so it can reason with real state */
   const buildContext = (layerBrief: AiBriefingItem): AiBriefingItem => ({
     ...layerBrief,
     killChainContext: {
@@ -250,12 +189,9 @@ export function KillChainDashboard() {
         parity={scanParity}
       />
 
-      {/* Grid Layout for Side-by-Side Oracle */}
       <div className="grid grid-cols-12 gap-8">
         
-        {/* LEFT COLUMN: 3 Confluence Cards + Pnl + Log */}
         <div className="col-span-8 space-y-8">
-          {/* Confluence layer cards */}
           <div className="grid grid-cols-3 gap-6">
             {LAYERS.map(({ title, key }) => (
               <ConfluenceCard
@@ -272,7 +208,6 @@ export function KillChainDashboard() {
           <CpiBanner onDrillDown={(item) => setBrief(buildContext(item))} />
         </div>
 
-        {/* RIGHT COLUMN: Permanent Oracle Panel */}
         <div className="col-span-4 flex flex-col h-full bg-[#111113] rounded-2xl border border-white/5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
           <div className="px-5 py-4 border-b border-white/5 flex items-center justify-between bg-black/40">
             <div className="flex items-center gap-2">
@@ -305,7 +240,6 @@ export function KillChainDashboard() {
 
       </div>
 
-      {/* AI Oracle slide-out */}
       <AnimatePresence>
         {brief && (
           <>
@@ -321,8 +255,6 @@ export function KillChainDashboard() {
     </div>
   );
 }
-
-// ── Local micro-components (loading/error only) ──────────────────────────────
 
 function LoadingScreen() {
   return (

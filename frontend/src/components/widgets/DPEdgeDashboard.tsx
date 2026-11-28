@@ -171,7 +171,7 @@ export function DPEdgeDashboard() {
           </p>
         </div>
         {stats && stats.total_interactions >= 100 && (
-          <span className="badge badge-bullish text-xs font-bold">PROVEN EDGE</span>
+          <span className="badge badge-bullish text-xs font-bold">ACTIVE</span>
         )}
       </div>
 

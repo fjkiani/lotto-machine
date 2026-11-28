@@ -5,10 +5,9 @@
  * LEFT Y-AXIS: Cumulative dark pool position (shares)
  * RIGHT Y-AXIS: SPY close price ($)
  *
- * The overlay shows one of three patterns:
- *  1. Price DOWN + DP UP = buying weakness (strongest bullish)
- *  2. Price UP + DP UP = chasing (less conviction)
- *  3. Price UP + DP DOWN = distribution into strength (trap)
+ * Parses BOTH v2 schemas:
+ *   - `points` array: `{date, dp_position/net_position, close/price}`
+ *   - `individual_dark_pool_position_data`: `{dates, dp_position, prices}`
  */
 
 import { useEffect, useState } from 'react';
@@ -21,7 +20,7 @@ const COLORS: Record<string, string> = {
   QQQ: '#a855f7',
   IWM: '#f59e0b',
 };
-const PRICE_COLOR = '#ef4444'; // red for price line
+const PRICE_COLOR = '#ef4444';
 
 interface DPPoint {
   date: string;
@@ -75,12 +74,90 @@ const PATTERN_META: Record<
   },
 };
 
-interface WhaleTrackerProps {
-  /** Dashboard blob from /dashboard/all — contains spy_history with price data */
-  dashboard?: any;
+/**
+ * Parse detail response - handles BOTH v2 schema formats:
+ * 1. `points` array with {date, dp_position/net_position, close/price}
+ * 2. `individual_dark_pool_position_data` with {dates, dp_position, prices}
+ */
+function parseDetailResponse(resp: any, dashboard: any, sym: string): DPPoint[] {
+  if (!resp) return [];
+
+  // Build price map from multiple sources
+  const priceMap: Record<string, number> = {};
+
+  // Source A: response.points array (v2 schema 1)
+  if (Array.isArray(resp.points)) {
+    return resp.points.map((p: any) => ({
+      date: p.date || p.Date,
+      position: p.dp_position ?? p.net_position ?? p.position ?? 0,
+      close: p.close ?? p.price ?? p.Close ?? undefined,
+    }));
+  }
+
+  // Source B: individual_dark_pool_position_data (v2 schema 2)
+  const dp = resp.individual_dark_pool_position_data;
+  if (dp?.dates && dp?.dp_position) {
+    // Try to get prices from multiple sources
+    const topPrices = resp.prices;
+    if (Array.isArray(topPrices)) {
+      topPrices.forEach((p: any) => {
+        if (p?.date && p?.close != null) priceMap[p.date] = Number(p.close);
+        else if (p?.Date && p?.Close != null) priceMap[p.Date] = Number(p.Close);
+      });
+    } else if (topPrices && typeof topPrices === 'object') {
+      const vals = topPrices.prices || topPrices.close || topPrices.Close || [];
+      const dates = topPrices.dates || topPrices.Dates || [];
+      if (Array.isArray(dates) && Array.isArray(vals)) {
+        dates.forEach((d: string, j: number) => {
+          if (vals[j] != null) priceMap[d] = Number(vals[j]);
+        });
+      }
+    }
+
+    // Source C: dashboard.spy_history (SPY only)
+    if (sym === 'SPY' && Object.keys(priceMap).length === 0 && dashboard?.spy_history) {
+      const hist = dashboard.spy_history;
+      if (Array.isArray(hist)) {
+        hist.forEach((h: any) => {
+          const d = h.date || h.Date;
+          const c = h.close ?? h.Close;
+          if (d && c != null) priceMap[d] = Number(c);
+        });
+      } else if (hist?.dates && hist?.close) {
+        hist.dates.forEach((d: string, j: number) => {
+          if (hist.close[j] != null) priceMap[d] = Number(hist.close[j]);
+        });
+      }
+    }
+
+    // Source D: inside DP sub-object
+    if (Object.keys(priceMap).length === 0) {
+      const dpCloses = dp.close || dp.close_price || dp.price || dp.prices || [];
+      if (Array.isArray(dpCloses) && dpCloses.length > 0) {
+        dp.dates.forEach((d: string, j: number) => {
+          if (dpCloses[j] != null) priceMap[d] = Number(dpCloses[j]);
+        });
+      }
+    }
+
+    return dp.dates.map((d: string, j: number) => ({
+      date: d,
+      position: dp.dp_position[j] || 0,
+      close: priceMap[d] ?? undefined,
+    }));
+  }
+
+  return [];
 }
 
-export function WhaleTracker({ dashboard }: WhaleTrackerProps) {
+interface WhaleTrackerProps {
+  dashboard?: any;
+  spyDetail?: any;
+  qqqDetail?: any;
+  iwmDetail?: any;
+}
+
+export function WhaleTracker({ dashboard, spyDetail, qqqDetail, iwmDetail }: WhaleTrackerProps) {
   const [data, setData] = useState<Record<string, DPPoint[]>>({});
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -90,79 +167,40 @@ export function WhaleTracker({ dashboard }: WhaleTrackerProps) {
 
     async function load() {
       try {
-        const results = await Promise.allSettled(
-          SYMBOLS.map((sym) => axlfiApi.detail(sym, 30))
-        );
+        // If we already have detail props, use those
+        const detailMap: Record<string, any> = {
+          SPY: spyDetail,
+          QQQ: qqqDetail,
+          IWM: iwmDetail,
+        };
+
+        // Fetch any missing details
+        const fetchPromises: Promise<any>[] = [];
+        const fetchSymbols: string[] = [];
+        SYMBOLS.forEach((sym) => {
+          if (!detailMap[sym]) {
+            fetchPromises.push(axlfiApi.detail(sym, 60));
+            fetchSymbols.push(sym);
+          }
+        });
+
+        if (fetchPromises.length > 0) {
+          const results = await Promise.allSettled(fetchPromises);
+          results.forEach((r, i) => {
+            if (r.status === 'fulfilled') {
+              detailMap[fetchSymbols[i]] = r.value;
+            }
+          });
+        }
 
         if (!mounted) return;
 
         const parsed: Record<string, DPPoint[]> = {};
-        SYMBOLS.forEach((sym, i) => {
-          const r = results[i];
-          if (r.status !== 'fulfilled' || !r.value) return;
-          const resp = r.value as any;
-          const dp = resp.individual_dark_pool_position_data;
-          if (!dp?.dates || !dp?.dp_position) return;
-
-          // ── Build date→price map from ALL available sources ──
-          const priceMap: Record<string, number> = {};
-
-          // Source 1: response.prices (top-level from /detail endpoint)
-          // Actual format: {dates: [...], prices: [694.04, 691.97, ...]}
-          const topPrices = resp.prices;
-          if (Array.isArray(topPrices)) {
-            topPrices.forEach((p: any) => {
-              if (p?.date && p?.close != null) priceMap[p.date] = Number(p.close);
-              else if (p?.Date && p?.Close != null) priceMap[p.Date] = Number(p.Close);
-            });
-          } else if (topPrices && typeof topPrices === 'object') {
-            // Parallel arrays: {dates: [...], prices: [...]} or {dates: [...], close: [...]}
-            const vals = topPrices.prices || topPrices.close || topPrices.Close || [];
-            const dates = topPrices.dates || topPrices.Dates || [];
-            if (Array.isArray(dates) && Array.isArray(vals)) {
-              dates.forEach((d: string, j: number) => {
-                if (vals[j] != null) priceMap[d] = Number(vals[j]);
-              });
-            }
+        SYMBOLS.forEach((sym) => {
+          const resp = detailMap[sym];
+          if (resp) {
+            parsed[sym] = parseDetailResponse(resp, dashboard, sym);
           }
-
-          // Source 2: dashboard.spy_history (365KB blob, SPY only)
-          if (sym === 'SPY' && Object.keys(priceMap).length === 0 && dashboard?.spy_history) {
-            const hist = dashboard.spy_history;
-            if (Array.isArray(hist)) {
-              hist.forEach((h: any) => {
-                const d = h.date || h.Date;
-                const c = h.close ?? h.Close;
-                if (d && c != null) priceMap[d] = Number(c);
-              });
-            } else if (hist?.dates && hist?.close) {
-              hist.dates.forEach((d: string, j: number) => {
-                if (hist.close[j] != null) priceMap[d] = Number(hist.close[j]);
-              });
-            } else if (typeof hist === 'object') {
-              // Could be date-keyed: {"2026-03-10": {close: 570}, ...}
-              Object.entries(hist).forEach(([d, v]: [string, any]) => {
-                const c = typeof v === 'number' ? v : v?.close ?? v?.Close;
-                if (c != null) priceMap[d] = Number(c);
-              });
-            }
-          }
-
-          // Source 3: inside DP sub-object (least likely but try)
-          if (Object.keys(priceMap).length === 0) {
-            const dpCloses = dp.close || dp.close_price || dp.price || [];
-            if (Array.isArray(dpCloses) && dpCloses.length > 0) {
-              dp.dates.forEach((d: string, j: number) => {
-                if (dpCloses[j] != null) priceMap[d] = Number(dpCloses[j]);
-              });
-            }
-          }
-
-          parsed[sym] = dp.dates.map((d: string, j: number) => ({
-            date: d,
-            position: dp.dp_position[j] || 0,
-            close: priceMap[d] ?? undefined,
-          }));
         });
 
         setData(parsed);
@@ -174,7 +212,7 @@ export function WhaleTracker({ dashboard }: WhaleTrackerProps) {
     }
 
     load();
-  }, []);
+  }, [dashboard, spyDetail, qqqDetail, iwmDetail]);
 
   if (loading) {
     return (
@@ -202,7 +240,7 @@ export function WhaleTracker({ dashboard }: WhaleTrackerProps) {
     );
   }
 
-  // ── DP position axis (left) ──
+  // DP position axis (left)
   let dpMin = Infinity;
   let dpMax = -Infinity;
   const allDates = new Set<string>();
@@ -218,7 +256,7 @@ export function WhaleTracker({ dashboard }: WhaleTrackerProps) {
   const sortedDates = Array.from(allDates).sort();
   const dpRange = dpMax - dpMin || 1;
 
-  // ── Price axis (right) — SPY only ──
+  // Price axis (right) — SPY only
   const spyPoints = data.SPY || [];
   const pricePoints = spyPoints.filter((p) => p.close != null);
   let priceMin = Infinity;
@@ -230,7 +268,7 @@ export function WhaleTracker({ dashboard }: WhaleTrackerProps) {
   const priceRange = priceMax - priceMin || 1;
   const hasPrice = pricePoints.length > 2;
 
-  // ── Pattern detection (last 5 days) ──
+  // Pattern detection (last 5 days)
   let pattern: Pattern = 'UNKNOWN';
   if (hasPrice && spyPoints.length >= 5) {
     const recent = spyPoints.slice(-5);
@@ -242,7 +280,7 @@ export function WhaleTracker({ dashboard }: WhaleTrackerProps) {
   }
   const pmeta = PATTERN_META[pattern];
 
-  // ── Chart dimensions ──
+  // Chart dimensions
   const W = 800;
   const H = 220;
   const PAD_L = 10;
@@ -262,7 +300,7 @@ export function WhaleTracker({ dashboard }: WhaleTrackerProps) {
     return PAD_T + chartH - ((val - priceMin) / priceRange) * chartH;
   }
 
-  // ── Build DP paths ──
+  // Build DP paths
   const dpPaths: { sym: string; d: string; lastY: number }[] = [];
   SYMBOLS.forEach((sym) => {
     const pts = data[sym];
@@ -281,12 +319,10 @@ export function WhaleTracker({ dashboard }: WhaleTrackerProps) {
     dpPaths.push({ sym, d: pathD, lastY });
   });
 
-  // ── Build price path (SPY only) ──
+  // Build price path (SPY only)
   let pricePath = '';
   if (hasPrice) {
-    const dateMap = new Map(
-      pricePoints.map((p) => [p.date, p.close!])
-    );
+    const dateMap = new Map(pricePoints.map((p) => [p.date, p.close!]));
     sortedDates.forEach((date, i) => {
       const val = dateMap.get(date);
       if (val === undefined) return;

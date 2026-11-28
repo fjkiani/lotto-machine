@@ -9,75 +9,26 @@ interface Props {
   onClose: () => void;
 }
 
-// ── Route constants — production: backend only, dev: Groq fallback allowed ─────
-const KC_API_BASE = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000/api/v1';
+const KC_API_BASE = (import.meta as any).env?.VITE_API_URL || '/api/v1';
 const KC_ANALYZE_URL = `${KC_API_BASE}/oracle/analyze`;
-const GROQ_API_URL   = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL     = 'llama-3.3-70b-versatile';
 
-const DEV_SYSTEM_PROMPT =
-  'You are the Zeta Kill Chain Oracle — a lead quant analyst for a high-frequency institutional trading desk. ' +
-  'You receive LIVE Kill Chain confluence data in structured format. ' +
-  'Cross-reference all layers and explain WHY the current state creates or denies a high-conviction trade setup. ' +
-  'GUARDRAIL: Do NOT override discrete signals — if a layer shows triggered=false, do not say it is firing. ' +
-  'Only summarize confluence, highlight contradictions, and map to trade implications. ' +
-  'Reference actual numbers. Use ≤5 sharp bullet points.';
-
-function buildDevQuery(item: AiBriefingItem): string {
-  const ctx = item.killChainContext;
-  if (!ctx) {
-    return [
-      'Analyze Execution Signal:',
-      `Title: ${item.title ?? item.action ?? 'N/A'}`,
-      `Value: ${item.value ?? item.price ?? 'N/A'}`,
-      `Meaning: ${item.meaning ?? 'N/A'}`,
-      'Explain significance, logic state, and tactical directives.',
-    ].join('\n');
-  }
-  const layerCount = ctx.layers.length;
-  const layerLines = ctx.layers.map((l, i) => {
-    const status = l.triggered ? '✅ PASS' : '❌ FAIL';
-    const val = typeof l.value === 'number' ? l.value.toFixed(3) : l.value;
-    return `  Layer ${i + 1} — ${l.name}: ${status}  |  ${val} ${l.unit}  |  Signal: ${l.signal}`;
-  });
-  return [
-    '══ KILL CHAIN STATE SNAPSHOT ══',
-    `Score: ${ctx.score}  |  Verdict: ${ctx.verdict}  |  Direction: ${ctx.direction}`,
-    `Confluence: ${ctx.confluence}  |  Armed: ${ctx.armed ? 'YES 🔴' : 'NO ⚫'}`,
-    `Triggered: ${ctx.triggered_count}/${layerCount} layers`,
-    ctx.spy_spot ? `SPY Spot: $${ctx.spy_spot.toFixed(2)}` : '',
-    '',
-    '══ CONFLUENCE LAYERS ══',
-    ...layerLines,
-    '',
-    '══ CLICKED SIGNAL ══',
-    `Title: ${item.title ?? item.action ?? 'N/A'}`,
-    `Value: ${item.value ?? item.price ?? 'N/A'}`,
-    `Status: ${item.status ?? 'N/A'}`,
-    '',
-    `Analyze in context of ${layerCount} layers. Summarize confluence. Highlight contradictions. Map to trade action.`,
-  ].join('\n');
-}
-
-type OracleMode = 'unified' | 'kc-snapshot' | 'dev-fallback' | 'error';
+type OracleMode = 'unified' | 'kc-snapshot' | 'error';
 
 export const AiBriefingPanel: React.FC<Props> = ({ item, onClose }) => {
   const [analysis, setAnalysis]     = useState<string | null>(null);
   const [loading, setLoading]       = useState(true);
   const [oracleMode, setOracleMode] = useState<OracleMode>('unified');
 
-  // v3 spec: unified oracle is the primary read source
   const oracle = useOracle();
 
   useEffect(() => {
-    if (oracle.loading) return; // wait for unified oracle probe to settle
+    if (oracle.loading) return;
 
     setLoading(true);
     setAnalysis(null);
 
     const run = async () => {
-      // ── PATH 1: Unified oracle sections (v3 primary) ───────────────────────
-      // When /api/v1/oracle/brief is live and healthy, use KC slice directly.
+      // PATH 1: Unified oracle sections (primary)
       if (oracle.risk_level !== 'UNKNOWN' && oracle.sections.kill_chain?.summary) {
         setAnalysis(oracle.sections.kill_chain.summary);
         setOracleMode('unified');
@@ -85,7 +36,7 @@ export const AiBriefingPanel: React.FC<Props> = ({ item, onClose }) => {
         return;
       }
 
-      // ── PATH 2: KC snapshot → backend oracle/analyze ───────────────────────
+      // PATH 2: KC snapshot → backend oracle/analyze
       try {
         const body: Record<string, any> = {
           title:   item.title,
@@ -117,36 +68,8 @@ export const AiBriefingPanel: React.FC<Props> = ({ item, onClose }) => {
         throw new Error(`oracle/analyze returned ${res.status}`);
 
       } catch {
-        // ── PATH 3: Dev Groq fallback (NEVER in production) ───────────────────
-        const devKey = (import.meta as any).env?.VITE_GROQ_API_KEY ?? '';
-        if (!devKey) {
-          setAnalysis('ORACLE_UPLINK_FAILURE: Backend oracle unreachable. No dev key configured.');
-          setOracleMode('error');
-          setLoading(false);
-          return;
-        }
-        try {
-          const res = await fetch(GROQ_API_URL, {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${devKey}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model: GROQ_MODEL,
-              messages: [
-                { role: 'system', content: DEV_SYSTEM_PROMPT },
-                { role: 'user',   content: buildDevQuery(item) },
-              ],
-              temperature: 0.35,
-              max_tokens: 700,
-            }),
-          });
-          const json = await res.json();
-          const text = json?.choices?.[0]?.message?.content ?? '';
-          setAnalysis(text || `ORACLE_UPLINK_FAILURE: ${json?.error?.message ?? 'No content.'}`);
-          setOracleMode(text ? 'dev-fallback' : 'error');
-        } catch (e: any) {
-          setAnalysis(`ORACLE_UPLINK_FAILURE: ${e?.message ?? 'All oracle paths failed.'}`);
-          setOracleMode('error');
-        }
+        setAnalysis('Oracle analysis unavailable. Backend endpoint unreachable.');
+        setOracleMode('error');
         setLoading(false);
       }
     };
@@ -156,9 +79,8 @@ export const AiBriefingPanel: React.FC<Props> = ({ item, onClose }) => {
 
   const modeBadge: Record<OracleMode, { label: string; color: string }> = {
     unified:       { label: 'UNIFIED · NYX', color: 'text-cyan-400' },
-    'kc-snapshot': { label: 'KC · GROQ',     color: 'text-orange-400' },
-    'dev-fallback':{ label: 'DEV · GROQ',    color: 'text-yellow-500' },
-    error:         { label: 'OFFLINE',        color: 'text-rose-500' },
+    'kc-snapshot': { label: 'KC · BACKEND',  color: 'text-orange-400' },
+    error:         { label: 'OFFLINE',       color: 'text-rose-500' },
   };
   const badge = modeBadge[oracleMode];
 
@@ -204,7 +126,7 @@ export const AiBriefingPanel: React.FC<Props> = ({ item, onClose }) => {
                 Running Confluence Scan
               </span>
               <span className="block text-[10px] font-mono text-zinc-600 uppercase tracking-widest">
-                Groq · Llama 3.3 70B
+                Backend Oracle Analysis
               </span>
             </div>
           </div>
