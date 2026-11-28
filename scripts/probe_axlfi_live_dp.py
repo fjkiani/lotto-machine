@@ -4,9 +4,10 @@ AXLFI live dark-pool probe — SPY + QQQ + 1 leaderboard single-name.
 
 Fail-closed (Pro / darkpools):
   - Neither AXLFI_SESSION_COOKIE nor AXLFI_PRO_COOKIE set → darkpools HARD_BLOCK
+  - Pro auth = Authorization Bearer (Supabase JWT); Cookie-only → 403 Pro plan
   - Never invents DP numbers / never labels darkpools LIVE without HTTP 200 Pro
-  - Never prints cookie values (bool presence only)
-  - Overall pack remains NOT SELLABLE without cookie + LIVE Pro universe
+  - Never prints JWT/cookie values (bool + len only)
+  - Overall pack remains NOT SELLABLE without JWT + LIVE Pro universe
 
 PUBLIC enrichment (no Pro) always attempted via StockgridClient #16/#20 + themes/sectors
   + oil/nowcast fold:

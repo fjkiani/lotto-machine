@@ -126,7 +126,7 @@ class TestOilChartsNowcastWatchlists(unittest.TestCase):
         self.assertIsNotNone(out)
         self.assertIn("/leadership", session.get.call_args[0][0])
 
-    def test_no_bearer_and_no_fake_darkpools_live(self):
+    def test_bearer_wired_and_no_fake_darkpools_live(self):
         src_path = os.path.join(
             os.path.dirname(__file__),
             "..",
@@ -142,10 +142,10 @@ class TestOilChartsNowcastWatchlists(unittest.TestCase):
         self.assertIn("get_nowcast_gdp", src)
         self.assertIn("get_watchlists_quotes", src)
         self.assertIn("AXLFI_SESSION_COOKIE", src)
-        self.assertNotIn('headers["Authorization"]', src)
-        self.assertNotIn("Authorization: Bearer", src)
+        self.assertIn("Authorization", src)
+        self.assertIn("Bearer", src)
 
-        # Cookie absent — darkpools stay fail-closed (not LIVE)
+        # Token absent — darkpools stay fail-closed (not LIVE)
         client, session = self._client_with_response(
             403, {"detail": "Pro subscription required"}
         )

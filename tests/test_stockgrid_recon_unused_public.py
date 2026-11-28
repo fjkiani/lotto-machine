@@ -97,8 +97,8 @@ class TestReconUnusedPublic(unittest.TestCase):
         self.assertTrue(c2.last_fetch_meta.get("paywall"))
         self.assertIn("/insiders/ticker", s2.get.call_args[0][0])
 
-    def test_no_bearer_env_wired(self):
-        """Auth probe closed: Cookie-header only — no Authorization Bearer wiring."""
+    def test_bearer_auth_wired_for_pro(self):
+        """Pro darkpools use Authorization Bearer from AXLFI_SESSION_COOKIE."""
         src_path = os.path.join(
             os.path.dirname(__file__),
             "..",
@@ -110,8 +110,8 @@ class TestReconUnusedPublic(unittest.TestCase):
         with open(src_path, "r", encoding="utf-8") as f:
             src = f.read()
         self.assertIn("AXLFI_SESSION_COOKIE", src)
-        self.assertNotIn('headers["Authorization"]', src)
-        self.assertNotIn("Authorization: Bearer", src)
+        self.assertIn('headers["Authorization"]', src)
+        self.assertIn("Bearer", src)
         self.assertNotIn("X-Access-Token", src)
 
 

@@ -21,12 +21,12 @@ Nov 2026 surface (current) — BASE https://axlfi.com/api
     GET /charts/{ticker}/markers
     GET /nowcast/gdp
     GET /watchlists/quotes?tickers=SPY,QQQ
-  PRO-gated (403 without cookie → fail-closed / PAYWALL_FALLBACK — NOT SELLABLE):
+  PRO-gated (403 without JWT → fail-closed / PAYWALL_FALLBACK — NOT SELLABLE):
     GET /darkpools/leaderboard (metric=position_usd)
     GET /darkpools/ticker?ticker=SPY&window=252
     GET /darkpools/sectors
     GET /insiders/overview | /insiders/ticker?ticker=
-    # Cookie-header only via AXLFI_SESSION_COOKIE (not Bearer / apikey)
+    # Authorization: Bearer $AXLFI_SESSION_COOKIE (Supabase JWT). Cookie-only → 403 Pro plan.
 
 Legacy `axlfi-app-backend/api/*` routes return the Nuxt HTML shell — DEAD. Do not use.
 """
@@ -129,24 +129,36 @@ class StockgridClient:
     # ── Internal helpers ─────────────────────────────────────────────────
 
     @staticmethod
-    def _session_cookie() -> Optional[str]:
+    def _session_token() -> Optional[str]:
         """
-        Optional Pro session cookie for /darkpools/* (Cookie header).
+        Optional Pro session JWT for /darkpools/* (Authorization Bearer).
         Prefer AXLFI_SESSION_COOKIE; fall back to AXLFI_PRO_COOKIE.
-        Empty / unset → no Cookie header (bare requests stay paywalled).
+        Empty / unset → no Authorization header (bare requests stay paywalled).
+        Never log or return this value to callers that print headers wholesale.
         """
         for key in ("AXLFI_SESSION_COOKIE", "AXLFI_PRO_COOKIE"):
             val = (os.environ.get(key) or "").strip()
             if val:
-                return val
+                # Strip accidental "Bearer " prefix if operator pasted a full header value
+                if val.lower().startswith("bearer "):
+                    val = val[7:].strip()
+                if val:
+                    return val
         return None
 
+    # Back-compat alias for tests / callers that still name it cookie
+    _session_cookie = _session_token
+
     def _request_headers(self) -> Dict[str, str]:
-        """Browser headers + optional Pro Cookie when env is set."""
+        """Browser headers + Authorization Bearer when Pro JWT env is set.
+
+        AXLFI Pro APIs require Authorization: Bearer <Supabase JWT>.
+        Cookie-only requests return 403 "needs a Pro plan".
+        """
         headers = dict(self.HEADERS)
-        cookie = self._session_cookie()
-        if cookie:
-            headers["Cookie"] = cookie
+        token = self._session_token()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
         return headers
 
     def _is_cached(self, key: str) -> bool:
