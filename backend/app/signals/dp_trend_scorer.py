@@ -22,8 +22,8 @@ class DpTrendScorer:
             from live_monitoring.enrichment.apis.stockgrid_client import StockgridClient
             client = StockgridClient(cache_ttl=300)
 
-            # Get 2-day SV history for real delta
-            raw = client.get_ticker_detail_raw("SPY", window=5)
+            # v2 /darkpools/ticker rejects a window under 60 with HTTP 422.
+            raw = client.get_ticker_detail_raw("SPY", window=60)
             if raw:
                 sv_table = raw.get("individual_short_volume_table", {})
                 items = sv_table.get("data", []) if isinstance(sv_table, dict) else sv_table if isinstance(sv_table, list) else []

@@ -667,14 +667,24 @@ class StockgridClient:
     def get_ticker_detail(self, ticker: str = "SPY", window: int = 252) -> Optional["DarkPoolPosition"]:
         return self.get_ticker_latest(ticker)
 
+    @staticmethod
+    def _clamp_darkpool_window(window: Any) -> int:
+        """v2 /darkpools/ticker rejects window < 60 with HTTP 422."""
+        try:
+            window_i = int(window) if window is not None else 252
+        except (TypeError, ValueError):
+            window_i = 252
+        return max(window_i, 60)
+
     def get_ticker_detail_raw(self, ticker: str = "SPY", window: int = 252) -> Optional[dict]:
-        cache_key = f"detail_raw_{ticker}_{window}"
+        window_i = self._clamp_darkpool_window(window)
+        cache_key = f"detail_raw_{ticker.upper()}_{window_i}"
         if self._is_cached(cache_key):
             return self._cache[cache_key]
 
         data = self._get(
             "/darkpools/ticker",
-            {"ticker": ticker.upper(), "window": str(window)},
+            {"ticker": ticker.upper(), "window": str(window_i)},
         )
         if not data:
             return None
@@ -831,17 +841,220 @@ class StockgridClient:
         self._set_cache(cache_key, data)
         return data
 
-    def get_signal_symbols(self) -> List[dict]:
-        dash = self.get_dashboard()
-        if dash:
-            return dash.get("signal_symbols", []) or []
-        return []
+    def _live_payload(self, data: Any) -> Optional[Any]:
+        """Return payload only when this call's meta is a non-paywall HTTP 200."""
+        meta = dict(getattr(self, "last_fetch_meta", {}) or {})
+        if not data:
+            return None
+        if meta.get("paywall") or meta.get("http_status") != 200:
+            return None
+        if meta.get("source") not in ("live", "browser"):
+            return None
+        return data
+
+    def get_regime_state(self) -> Optional[dict]:
+        """
+        Pro — GET /regime/state.
+        200 body includes current.label (e.g. "Tier 2"), current.level, current.long,
+        long_share_pct. 403 → None (do not invent a tier).
+        """
+        cache_key = "regime_state"
+        if self._is_cached(cache_key):
+            return self._cache[cache_key]
+        data = self._live_payload(self._get("/regime/state"))
+        if not isinstance(data, dict):
+            return None
+        self._set_cache(cache_key, data)
+        return data
 
     def get_volatility_regime(self) -> Optional[dict]:
-        dash = self.get_dashboard()
-        if dash:
-            return dash.get("strategy_metrics", {}).get("market_regime")
-        return None
+        """
+        Live Pro regime for the /api/v1/signals gate.
+        Maps /regime/state onto current_regime (int level). None when not HTTP 200.
+        """
+        state = self.get_regime_state()
+        if not isinstance(state, dict):
+            return None
+        current = state.get("current") if isinstance(state.get("current"), dict) else {}
+        label = current.get("label") or state.get("label")
+        level = current.get("level", state.get("level"))
+        if level is None and isinstance(label, str):
+            digits = "".join(ch for ch in label if ch.isdigit())
+            level = int(digits) if digits else None
+        try:
+            level_i = int(level) if level is not None else None
+        except (TypeError, ValueError):
+            level_i = None
+        if level_i is None and not label:
+            return None
+        long_flag = current.get("long", state.get("long"))
+        share = current.get("long_share_pct", state.get("long_share_pct"))
+        return {
+            "current_regime": level_i if level_i is not None else 1,
+            "level": level_i,
+            "label": label,
+            "tier_label": label,
+            "regime": label,
+            "long": long_flag,
+            "long_share_pct": share,
+            "source": "regime_state",
+            "http_status": 200,
+        }
+
+    def get_insiders_clusters(self) -> Optional[dict]:
+        """Pro — GET /insiders/clusters. 403 → None."""
+        cache_key = "insiders_clusters"
+        if self._is_cached(cache_key):
+            return self._cache[cache_key]
+        data = self._live_payload(self._get("/insiders/clusters"))
+        if not isinstance(data, (dict, list)):
+            return None
+        if isinstance(data, list):
+            data = {"clusters": data}
+        self._set_cache(cache_key, data)
+        return data
+
+    def get_insiders_trades(self, limit: int = 50) -> Optional[dict]:
+        """Pro — GET /insiders/trades. 403 → None."""
+        try:
+            limit_i = max(int(limit or 50), 1)
+        except (TypeError, ValueError):
+            limit_i = 50
+        cache_key = f"insiders_trades_{limit_i}"
+        if self._is_cached(cache_key):
+            return self._cache[cache_key]
+        data = self._live_payload(self._get("/insiders/trades", {"limit": str(limit_i)}))
+        if not isinstance(data, (dict, list)):
+            return None
+        if isinstance(data, list):
+            data = {"trades": data}
+        self._set_cache(cache_key, data)
+        return data
+
+    def get_themes_book(self, book: str = "momentum") -> Optional[dict]:
+        """Pro — GET /themes/{momentum|long|short}. Other books are not requested."""
+        name = (book or "momentum").strip().lower()
+        if name not in ("momentum", "long", "short"):
+            return None
+        cache_key = f"themes_book_{name}"
+        if self._is_cached(cache_key):
+            return self._cache[cache_key]
+        data = self._live_payload(self._get(f"/themes/{name}"))
+        if not isinstance(data, dict):
+            return None
+        self._set_cache(cache_key, data)
+        return data
+
+    def get_institutions_consensus(self) -> Optional[dict]:
+        """GET /institutions/consensus — bought/sold 13F lists. None unless HTTP 200."""
+        cache_key = "institutions_consensus"
+        if self._is_cached(cache_key):
+            return self._cache[cache_key]
+        data = self._live_payload(self._get("/institutions/consensus"))
+        if not isinstance(data, dict):
+            return None
+        self._set_cache(cache_key, data)
+        return data
+
+    def get_leadership_leaders(self) -> Optional[dict]:
+        """GET /leadership/leaders. None unless HTTP 200."""
+        cache_key = "leadership_leaders"
+        if self._is_cached(cache_key):
+            return self._cache[cache_key]
+        data = self._live_payload(self._get("/leadership/leaders"))
+        if not isinstance(data, dict):
+            return None
+        self._set_cache(cache_key, data)
+        return data
+
+    @staticmethod
+    def _iter_signal_rows(payload: Any) -> List[dict]:
+        rows: List[dict] = []
+        if isinstance(payload, list):
+            for item in payload:
+                if isinstance(item, dict):
+                    rows.append(item)
+            return rows
+        if not isinstance(payload, dict):
+            return rows
+        for key in ("clusters", "rows", "data", "items", "trades", "bought"):
+            block = payload.get(key)
+            if isinstance(block, list):
+                for item in block:
+                    if isinstance(item, dict):
+                        rows.append(item)
+        if any(k in payload for k in ("ticker", "symbol", "tickers")):
+            rows.append(payload)
+        return rows
+
+    def get_signal_symbols(self) -> List[dict]:
+        """
+        Bullish/bearish symbols for AXLFISignalDiffer.
+
+        Live /darkpools/leaderboard only (HTTP 200):
+          short_pct < 43 and position_usd > 0 → dir=1
+          short_pct > 57 → dir=-1
+        Live /insiders/clusters (HTTP 200) adds dir=1 cluster buys.
+        Empty when those Pro routes are not 200 — never the old hardcoded [].
+        """
+        out: List[dict] = []
+        seen = set()
+
+        positions = self.get_top_positions(limit=200) or []
+        lb_meta = dict(getattr(self, "last_fetch_meta", {}) or {})
+        lb_live = (
+            lb_meta.get("http_status") == 200
+            and lb_meta.get("source") in ("live", "browser")
+            and not lb_meta.get("paywall")
+            and (lb_meta.get("path") in (None, "/darkpools/leaderboard"))
+        )
+        if lb_live:
+            for p in positions:
+                ticker = str(getattr(p, "ticker", "") or "").upper()
+                if not ticker or ticker in seen:
+                    continue
+                sv = float(getattr(p, "short_volume_pct", 0) or 0)
+                pos_usd = float(getattr(p, "dp_position_dollars", 0) or 0)
+                direction = None
+                if sv < 43 and pos_usd > 0:
+                    direction = 1
+                elif sv > 57:
+                    direction = -1
+                if direction is None:
+                    continue
+                seen.add(ticker)
+                out.append(
+                    {
+                        "symbol": ticker,
+                        "dir": direction,
+                        "source": "darkpools_leaderboard",
+                        "short_pct": sv,
+                        "position_usd": pos_usd,
+                    }
+                )
+
+        clusters = self.get_insiders_clusters()
+        if isinstance(clusters, dict):
+            for row in self._iter_signal_rows(clusters):
+                tickers = row.get("tickers")
+                names: List[str] = []
+                if isinstance(tickers, list):
+                    names.extend(str(t).upper() for t in tickers if t)
+                one = row.get("ticker") or row.get("symbol")
+                if one:
+                    names.append(str(one).upper())
+                for ticker in names:
+                    if not ticker or ticker in seen:
+                        continue
+                    seen.add(ticker)
+                    out.append(
+                        {
+                            "symbol": ticker,
+                            "dir": 1,
+                            "source": "insiders_clusters",
+                        }
+                    )
+        return out
 
     def get_movers(self) -> Optional[dict]:
         dash = self.get_dashboard()
