@@ -34,6 +34,12 @@ services:
         sync: false  # Set in Render dashboard - insider transactions + sentiment
       - key: DIFFBOT_TOKEN
         sync: false  # Set in Render dashboard - article extraction
+      - key: AXLFI_SESSION_COOKIE
+        sync: false  # AXLFI Pro JWT/session — fail-closed without it
+      - key: FMP_API_KEY
+        sync: false  # Financial Modeling Prep — earnings/calendar enrichment
+      - key: TAVILY_API_KEY
+        sync: false  # Tavily search — hot ticker / Fed research
       - key: YAHOO_RAPIDAPI_KEY
         sync: false  # Set in Render dashboard - dark pool fallback data
       - key: YAHOO_RAPIDAPI_HOST
