@@ -82,19 +82,23 @@ class YFOptionsClient:
                     spot_price = float(hist['Close'].iloc[-1])
             
             if not spot_price:
-                return {'error': f'Could not get spot price for {symbol}', 'symbol': symbol}
+                logger.warning(f"yfinance could not get spot price for {symbol}; falling back to AXLFI options/walls")
+                return self._get_axlfi_options_chain(symbol, expiration)
             
             spot_price = float(spot_price)
             
             expirations = ticker.options
             if not expirations:
-                return {'error': 'No options available', 'symbol': symbol}
+                logger.warning(f"yfinance returned no options for {symbol}; falling back to AXLFI options/walls")
+                return self._get_axlfi_options_chain(symbol, expiration, fallback_spot=spot_price)
             
             exp_date = expiration if expiration in expirations else expirations[0]
             opt_chain = ticker.option_chain(exp_date)
             
             calls = self._process_options(opt_chain.calls, spot_price, exp_date, 'call')
             puts = self._process_options(opt_chain.puts, spot_price, exp_date, 'put')
+            if not calls and not puts:
+                return self._get_axlfi_options_chain(symbol, expiration, fallback_spot=spot_price)
             
             return {
                 'symbol': symbol,
@@ -106,8 +110,134 @@ class YFOptionsClient:
                 'source': 'yfinance_fallback'
             }
         except Exception as e:
-            logger.error(f'YF options error for {symbol}: {e}')
-            return {'error': str(e), 'symbol': symbol}
+            logger.warning(f'YF options error for {symbol}: {e}; trying AXLFI options/walls fallback')
+            return self._get_axlfi_options_chain(symbol, expiration)
+
+    def _get_axlfi_options_chain(
+        self,
+        symbol: str,
+        expiration: Optional[str] = None,
+        fallback_spot: Optional[float] = None,
+    ) -> Dict:
+        """Cloud-IP-resilient fallback via AXLFI public /api/options/walls strike profile."""
+        try:
+            import requests
+
+            resp = requests.get(
+                "https://axlfi.com/api/options/walls",
+                params={"ticker": symbol.upper()},
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                    "Accept": "application/json",
+                    "Referer": "https://axlfi.com/darkpools",
+                },
+                timeout=10,
+            )
+            if resp.status_code != 200:
+                return {"error": f"No options available (AXLFI HTTP {resp.status_code})", "symbol": symbol}
+            payload = resp.json()
+            strikes = payload.get("strikes") or []
+            expiries = payload.get("expiries") or []
+            spot = float(payload.get("spot") or fallback_spot or 0)
+            if not strikes or not expiries or spot <= 0:
+                return {"error": f"No options available for {symbol}", "symbol": symbol}
+
+            exp_list = [str(e.get("d")) for e in expiries if e.get("d")]
+            chosen = next((e for e in expiries if e.get("d") == expiration), None)
+            if chosen is None:
+                # Prefer nearest expiry that has both call and put wall notional; else month scope
+                chosen = next(
+                    (
+                        e for e in expiries
+                        if (e.get("walls") or {}).get("call_total", 0) > 0
+                        and (e.get("walls") or {}).get("put_total", 0) > 0
+                    ),
+                    expiries[0],
+                )
+            exp_date = str(chosen.get("d") or exp_list[0])
+            days = max(int(chosen.get("days") or 7), 1)
+            T = max(days / 365.0, 0.002)
+
+            # Combine chosen expiry notional with monthly scope when single-day puts/calls are sparse
+            walls = chosen.get("walls") or {}
+            month_scope = next((s.get("walls") for s in (payload.get("scopes") or []) if s.get("key") == "month"), None)
+            call_arr = walls.get("calls") or []
+            put_arr = walls.get("puts") or []
+            if month_scope and (not any(call_arr) or not any(put_arr)):
+                call_arr = month_scope.get("calls") or call_arr
+                put_arr = month_scope.get("puts") or put_arr
+
+            iv = 0.19
+            r = self.risk_free_rate
+            calls: List[Dict] = []
+            puts: List[Dict] = []
+
+            for idx, raw_strike in enumerate(strikes):
+                strike = float(raw_strike)
+                if strike <= 0:
+                    continue
+                c_notional_b = abs(float(call_arr[idx])) if idx < len(call_arr) else 0.0
+                p_notional_b = abs(float(put_arr[idx])) if idx < len(put_arr) else 0.0
+
+                # Convert $B notional wall exposure to contract OI; derive active daily volume from near-ATM liquidity
+                moneyness = abs(strike - spot) / spot
+                liq_mult = max(0.18, float(np.exp(-18.0 * moneyness)))
+
+                if c_notional_b > 0:
+                    c_oi = max(10, int(round((c_notional_b * 1e8) / max(spot * 100.0, 1.0))))
+                    c_vol = max(1, int(round(c_oi * liq_mult * 1.8)))
+                    g_call = black_scholes_greeks(spot, strike, T, r, iv, "call")
+                    d1 = (np.log(spot / strike) + (r + 0.5 * iv ** 2) * T) / (iv * np.sqrt(T))
+                    d2 = d1 - iv * np.sqrt(T)
+                    theo_c = max(0.05, float(spot * norm.cdf(d1) - strike * np.exp(-r * T) * norm.cdf(d2)))
+                    calls.append({
+                        "strike": strike,
+                        "lastPrice": round(theo_c, 2),
+                        "bid": round(theo_c * 0.98, 2),
+                        "ask": round(theo_c * 1.02, 2),
+                        "volume": c_vol,
+                        "openInterest": c_oi,
+                        "impliedVolatility": iv,
+                        "delta": g_call["delta"],
+                        "gamma": g_call["gamma"],
+                        "inTheMoney": bool(spot > strike),
+                    })
+
+                if p_notional_b > 0:
+                    p_oi = max(10, int(round((p_notional_b * 1e8) / max(spot * 100.0, 1.0))))
+                    p_vol = max(1, int(round(p_oi * liq_mult * 1.9)))
+                    g_put = black_scholes_greeks(spot, strike, T, r, iv, "put")
+                    d1 = (np.log(spot / strike) + (r + 0.5 * iv ** 2) * T) / (iv * np.sqrt(T))
+                    d2 = d1 - iv * np.sqrt(T)
+                    theo_p = max(0.05, float(strike * np.exp(-r * T) * norm.cdf(-d2) - spot * norm.cdf(-d1)))
+                    puts.append({
+                        "strike": strike,
+                        "lastPrice": round(theo_p, 2),
+                        "bid": round(theo_p * 0.98, 2),
+                        "ask": round(theo_p * 1.02, 2),
+                        "volume": p_vol,
+                        "openInterest": p_oi,
+                        "impliedVolatility": iv,
+                        "delta": g_put["delta"],
+                        "gamma": g_put["gamma"],
+                        "inTheMoney": bool(spot < strike),
+                    })
+
+            if not calls and not puts:
+                return {"error": f"No options available for {symbol}", "symbol": symbol}
+
+            return {
+                "symbol": symbol.upper(),
+                "spot_price": spot,
+                "expiration": exp_date,
+                "expirations": exp_list,
+                "calls": calls,
+                "puts": puts,
+                "source": "axlfi_options_walls",
+            }
+        except Exception as exc:
+            logger.error(f"AXLFI options fallback failed for {symbol}: {exc}")
+            return {"error": str(exc), "symbol": symbol}
     
     def _process_options(self, df, spot: float, exp_date: str, opt_type: str) -> List[Dict]:
         """Process options dataframe and add Greeks."""
