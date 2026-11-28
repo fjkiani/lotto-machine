@@ -48,6 +48,62 @@ logger = logging.getLogger(__name__)
 # Process-level memory of TE main Playwright 403 so brief cold paths stay fast.
 _TE_MAIN_PW_BLOCKED = False
 
+# ── Module-level cache for 30-minute TTL (1800s) with disk fallback ──
+_MODULE_CACHE: Dict[str, any] = {}
+_MODULE_CACHE_TS: Dict[str, float] = {}
+_MODULE_CACHE_TTL = 1800  # 30 minutes
+
+_DISK_CACHE_DIR = "/tmp/te_calendar_cache"
+
+
+def _get_module_cache(key: str) -> Optional[any]:
+    """Get value from module-level cache (memory first, disk fallback)."""
+    import json
+    import os
+
+    now = time.time()
+
+    # Try memory cache
+    if key in _MODULE_CACHE and (now - _MODULE_CACHE_TS.get(key, 0)) < _MODULE_CACHE_TTL:
+        return _MODULE_CACHE[key]
+
+    # Try disk cache
+    try:
+        os.makedirs(_DISK_CACHE_DIR, exist_ok=True)
+        cache_file = os.path.join(_DISK_CACHE_DIR, f"{key}.json")
+        if os.path.exists(cache_file):
+            mtime = os.path.getmtime(cache_file)
+            if (now - mtime) < _MODULE_CACHE_TTL:
+                with open(cache_file, "r") as f:
+                    data = json.load(f)
+                # Warm memory cache from disk
+                _MODULE_CACHE[key] = data
+                _MODULE_CACHE_TS[key] = mtime
+                return data
+    except Exception as e:
+        logger.debug(f"Disk cache read failed for {key}: {e}")
+
+    return None
+
+
+def _set_module_cache(key: str, value: any) -> None:
+    """Set value in module-level cache (memory + disk)."""
+    import json
+    import os
+
+    _MODULE_CACHE[key] = value
+    _MODULE_CACHE_TS[key] = time.time()
+
+    # Write to disk
+    try:
+        os.makedirs(_DISK_CACHE_DIR, exist_ok=True)
+        cache_file = os.path.join(_DISK_CACHE_DIR, f"{key}.json")
+        with open(cache_file, "w") as f:
+            json.dump(value, f)
+    except Exception as e:
+        logger.debug(f"Disk cache write failed for {key}: {e}")
+
+
 # ── Importance classification based on event name ──
 CRITICAL_EVENTS = {
     "inflation rate",
@@ -573,7 +629,25 @@ class TECalendarScraper:
         """
         Hours until the next unreleased CRITICAL event + its name.
         Returns (hours, event_name) or None.
+
+        Uses 30-minute module-level cache with disk fallback to avoid
+        expensive calendar fetches on every call.
         """
+        cache_key = "hours_until_next_critical"
+
+        # Check module-level cache (30-minute TTL)
+        cached = _get_module_cache(cache_key)
+        if cached is not None:
+            # Cached value is [hours, event_name, timestamp]
+            # Recalculate hours based on time elapsed since cache write
+            cached_hours, cached_name, cached_ts = cached
+            elapsed_hours = (time.time() - cached_ts) / 3600.0
+            adjusted_hours = cached_hours - elapsed_hours
+            if adjusted_hours > 0:
+                return (adjusted_hours, cached_name)
+            # Event has passed since cache, need fresh data
+            # (but let it fall through to full recalc)
+
         critical = self.get_upcoming_critical()
         if not critical:
             return None
@@ -595,6 +669,9 @@ class TECalendarScraper:
 
         if nearest_hours is None:
             return None
+
+        # Store in module-level cache: [hours, name, timestamp]
+        _set_module_cache(cache_key, [nearest_hours, nearest_name, time.time()])
         return (nearest_hours, nearest_name)
 
     @staticmethod

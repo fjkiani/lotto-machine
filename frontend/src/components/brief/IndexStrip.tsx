@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { API_URL } from '../../lib/api';
 
 interface IndexData {
   spy: {
@@ -65,7 +66,6 @@ function Sparkline({ data, label }: { data: number[]; label: string }) {
 
 export function IndexStrip({ brief }: IndexStripProps) {
   const [sparklines, setSparklines] = useState<Record<string, SparklineData>>({});
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
 
   useEffect(() => {
     async function loadSparklines() {
@@ -86,7 +86,7 @@ export function IndexStrip({ brief }: IndexStripProps) {
       setSparklines(results);
     }
     loadSparklines();
-  }, [API_URL]);
+  }, []);
 
   const spyDelta = brief.spy.delta_from_wall;
 

@@ -3,8 +3,12 @@
  * 
  * URL Resolution:
  * - In dev mode (Vite), uses relative paths that go through Vite's dev proxy
- * - In production, uses VITE_API_URL from .env.production
+ * - In production, uses VITE_API_URL from .env.production  
  * - Dead URLs (lotto-machine-wr6t) are filtered out automatically
+ * 
+ * CANONICAL EXPORTS (use these everywhere):
+ *   API_URL  - Full API path including /api/v1 (e.g., https://lotto.onrender.com/api/v1)
+ *   API_BASE - Root without /api/v1 (e.g., https://lotto.onrender.com)
  */
 
 const DEAD_URL_PATTERNS = ['lotto-machine-wr6t'];
@@ -16,21 +20,21 @@ function isDeadUrl(url: string): boolean {
 function getApiBaseUrl(): string {
   const envUrl = import.meta.env.VITE_API_URL;
   
-  // In dev mode, prefer Vite proxy (relative paths)
-  if (import.meta.env.DEV) {
-    // If a URL is set but it's the dead one, ignore it
-    if (envUrl && isDeadUrl(envUrl)) {
-      return '/api/v1';
+  // If VITE_API_URL is explicitly set and valid, respect it in ALL modes
+  if (envUrl && !isDeadUrl(envUrl)) {
+    // Normalize: ensure no trailing slash
+    const normalized = envUrl.replace(/\/+$/, '');
+    // Ensure it ends with /api/v1 for API_URL
+    if (normalized.endsWith('/api/v1')) {
+      return normalized;
     }
-    // If no URL set or it's localhost, use proxy
-    if (!envUrl || envUrl.includes('localhost') || envUrl.includes('127.0.0.1')) {
-      return '/api/v1';
-    }
+    // If set but doesn't end with /api/v1, append it
+    return `${normalized}/api/v1`;
   }
   
-  // In production, use env URL but filter dead ones
-  if (envUrl && !isDeadUrl(envUrl)) {
-    return envUrl;
+  // In dev mode, use Vite proxy (relative paths)
+  if (import.meta.env.DEV) {
+    return '/api/v1';
   }
   
   // Ultimate fallback
@@ -68,9 +72,18 @@ function getMonitorBaseUrl(): string {
   return '';
 }
 
-const API_URL = getApiBaseUrl();
-const WS_URL = getWsBaseUrl();
-const MONITOR_URL = getMonitorBaseUrl();
+/**
+ * CANONICAL API EXPORTS — import these instead of defining inline URLs
+ * 
+ * API_URL:     Full API path with /api/v1 (for /api/v1/* endpoints)
+ * API_BASE:    Root URL without /api/v1 (for root endpoints like /kill-shots-live, /morning-brief)
+ * WS_URL:      WebSocket base URL
+ * MONITOR_URL: Legacy alias for API_BASE (for backward compatibility)
+ */
+export const API_URL = getApiBaseUrl();
+export const API_BASE = API_URL.replace('/api/v1', '');
+export const WS_URL = getWsBaseUrl();
+export const MONITOR_URL = getMonitorBaseUrl();
 
 const DEFAULT_TIMEOUT_MS = 40_000; // 40s — allow parallel multi-API fanout + Render cold warmup
 

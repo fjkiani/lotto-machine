@@ -78,7 +78,7 @@ def _fetch_cboe_chain(symbol: str) -> Dict:
         )
 
 
-def _get_yf_options_fallback(symbol: str, limit: int = 10) -> OptionsFlowResponse:
+def _get_yf_options_fallback(symbol: str, limit: int = 10) -> "OptionsFlowResponse":
     """Get options flow using yfinance as fallback when CBOE returns 403."""
     try:
         from live_monitoring.enrichment.apis.yf_options_fallback import get_yf_options_client

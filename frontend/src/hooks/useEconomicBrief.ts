@@ -18,9 +18,9 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
+import { API_URL } from '../lib/api';
 
-const API_BASE    = (import.meta as any).env?.VITE_API_URL ?? '/api/v1';
-const BRIEF_URL   = `${API_BASE}/brief/master`;
+const BRIEF_URL = `${API_URL}/brief/master`;
 const REFETCH_MS  = 2 * 60 * 1000;
 
 export type PreSignal = 'MISS_LIKELY' | 'BEAT_LIKELY' | 'IN_LINE';

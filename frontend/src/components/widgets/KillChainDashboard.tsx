@@ -8,7 +8,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, Bot } from 'lucide-react';
-import { killchainApi } from '../../lib/api';
+import { killchainApi, API_URL } from '../../lib/api';
 import { useOracle } from '../../hooks/useOracle';
 import {
   KillChainHeader,
@@ -41,8 +41,7 @@ const LAYERS = [
   { title: 'Layer 3: Sell Volume (DVR)', key: 'layer_3' as const },
 ];
 
-const KC_API_BASE = (import.meta as any).env?.VITE_API_URL || '/api/v1';
-const KC_ANALYZE_URL = `${KC_API_BASE}/oracle/analyze`;
+const KC_ANALYZE_URL = `${API_URL}/oracle/analyze`;
 
 export function KillChainDashboard() {
   const [data, setData]               = useState<MonitorResponse | null>(null);
