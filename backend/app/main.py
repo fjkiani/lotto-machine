@@ -13,8 +13,8 @@ try:
 
     _BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
     _REPO_ROOT = os.path.abspath(os.path.join(_BACKEND_DIR, "..", ".."))
-    load_dotenv(os.path.join(_REPO_ROOT, ".env"))
-    load_dotenv(os.path.join(_BACKEND_DIR, "..", ".env"))
+    load_dotenv(os.path.join(_REPO_ROOT, ".env"), override=True)
+    load_dotenv(os.path.join(_BACKEND_DIR, "..", ".env"), override=True)
 except ImportError:
     pass
 

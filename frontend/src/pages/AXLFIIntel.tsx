@@ -28,7 +28,7 @@ import {
   fmt,
 } from '../components/axlfi';
 
-// New Pro panels (inline for now - can extract later)
+// New Pro panels wired to live AXLFI Pro schemas
 function DarkPoolSectorFlow({ data }: { data: any }) {
   if (!data) {
     return (
@@ -37,7 +37,7 @@ function DarkPoolSectorFlow({ data }: { data: any }) {
       </AXLFICard>
     );
   }
-  const sectors = data.sectors || data.data || [];
+  const sectors = data.sectors || data.rows || data.data || [];
   if (!sectors.length) {
     return (
       <AXLFICard title="Dark Pool Sector Flow" icon="🏭">
@@ -45,20 +45,29 @@ function DarkPoolSectorFlow({ data }: { data: any }) {
       </AXLFICard>
     );
   }
+  const sorted = [...sectors].sort((a: any, b: any) => Math.abs(b.net_usd ?? b.net_flow ?? 0) - Math.abs(a.net_usd ?? a.net_flow ?? 0));
   return (
     <AXLFICard title="Dark Pool Sector Flow" icon="🏭">
       <div className="space-y-2">
-        {sectors.slice(0, 6).map((s: any, i: number) => (
-          <div key={i} className="flex items-center justify-between bg-bg-tertiary rounded-lg px-3 py-2">
-            <span className="text-sm font-medium text-text-primary">{s.sector || s.name || 'Unknown'}</span>
-            <span
-              className="text-sm font-bold"
-              style={{ color: (s.net_flow || s.value || 0) > 0 ? '#00ff88' : '#ff3366' }}
-            >
-              {(s.net_flow || s.value || 0) > 0 ? '+' : ''}{fmt(s.net_flow || s.value || 0)}
-            </span>
-          </div>
-        ))}
+        {sorted.slice(0, 6).map((s: any, i: number) => {
+          const flow = s.net_usd ?? s.net_flow ?? s.value ?? 0;
+          return (
+            <div key={i} className="flex items-center justify-between bg-bg-tertiary rounded-lg px-3 py-2">
+              <div>
+                <span className="text-sm font-medium text-text-primary">{s.sector || s.name || 'Unknown'}</span>
+                {typeof s.short_pct === 'number' && (
+                  <span className="text-xs text-text-muted ml-2">{s.short_pct.toFixed(1)}% SV</span>
+                )}
+              </div>
+              <span
+                className="text-sm font-bold font-mono"
+                style={{ color: flow >= 0 ? '#00ff88' : '#ff3366' }}
+              >
+                {flow >= 0 ? '+' : '-'}${fmt(Math.abs(flow))}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </AXLFICard>
   );
@@ -72,7 +81,7 @@ function InsiderClusterBuys({ data }: { data: any }) {
       </AXLFICard>
     );
   }
-  const clusters = data.clusters || data.data || data || [];
+  const clusters = data.rows || data.clusters || data.data || data || [];
   const list = Array.isArray(clusters) ? clusters : [];
   if (!list.length) {
     return (
@@ -84,17 +93,23 @@ function InsiderClusterBuys({ data }: { data: any }) {
   return (
     <AXLFICard title="Insider Cluster Buys" icon="👔">
       <div className="space-y-2">
-        {list.slice(0, 6).map((c: any, i: number) => (
-          <div key={i} className="flex items-center justify-between bg-bg-tertiary rounded-lg px-3 py-2">
-            <div>
-              <span className="text-sm font-bold text-text-primary">{c.ticker || c.symbol}</span>
-              <span className="text-xs text-text-muted ml-2">{c.insiders || c.count || 0} insiders</span>
+        {list.slice(0, 6).map((c: any, i: number) => {
+          const usd = c.value_usd ?? c.total_value ?? c.value ?? 0;
+          return (
+            <div key={i} className="flex items-center justify-between bg-bg-tertiary rounded-lg px-3 py-2">
+              <div>
+                <span className="text-sm font-bold text-text-primary">{c.ticker || c.symbol}</span>
+                <span className="text-xs text-text-muted ml-2">{c.insiders || c.count || 0} insiders</span>
+                {c.ceo_cfo && (
+                  <span className="text-[10px] font-bold ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">CEO/CFO</span>
+                )}
+              </div>
+              <span className="text-sm font-bold font-mono" style={{ color: '#00ff88' }}>
+                ${fmt(usd)}
+              </span>
             </div>
-            <span className="text-sm font-bold" style={{ color: '#00ff88' }}>
-              ${fmt(c.total_value || c.value || 0)}
-            </span>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </AXLFICard>
   );
@@ -108,7 +123,7 @@ function ShortInterestLeaderboard({ data }: { data: any }) {
       </AXLFICard>
     );
   }
-  const leaders = data.leaders || data.data || data || [];
+  const leaders = data.rows || data.leaders || data.data || data || [];
   const list = Array.isArray(leaders) ? leaders : [];
   if (!list.length) {
     return (
@@ -120,22 +135,25 @@ function ShortInterestLeaderboard({ data }: { data: any }) {
   return (
     <AXLFICard title="Short Interest & FTD Leaderboard" icon="📉">
       <div className="space-y-2">
-        {list.slice(0, 6).map((s: any, i: number) => (
-          <div key={i} className="flex items-center justify-between bg-bg-tertiary rounded-lg px-3 py-2">
-            <div>
-              <span className="text-sm font-bold text-text-primary">{s.ticker || s.symbol}</span>
-              {s.days_to_cover && (
-                <span className="text-xs text-text-muted ml-2">{s.days_to_cover.toFixed(1)} DTC</span>
-              )}
+        {list.slice(0, 6).map((s: any, i: number) => {
+          const siPct = s.float_pct ?? s.si_pct ?? s.short_interest ?? 0;
+          return (
+            <div key={i} className="flex items-center justify-between bg-bg-tertiary rounded-lg px-3 py-2">
+              <div>
+                <span className="text-sm font-bold text-text-primary">{s.ticker || s.symbol}</span>
+                {typeof s.days_to_cover === 'number' && (
+                  <span className="text-xs text-text-muted ml-2">{s.days_to_cover.toFixed(1)} DTC</span>
+                )}
+              </div>
+              <span
+                className="text-sm font-bold font-mono"
+                style={{ color: siPct > 20 ? '#ff3366' : '#fbbf24' }}
+              >
+                {siPct.toFixed(1)}% SI
+              </span>
             </div>
-            <span
-              className="text-sm font-bold"
-              style={{ color: (s.si_pct || s.short_interest || 0) > 20 ? '#ff3366' : '#fbbf24' }}
-            >
-              {(s.si_pct || s.short_interest || 0).toFixed(1)}% SI
-            </span>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </AXLFICard>
   );
@@ -176,13 +194,14 @@ export function AXLFIIntel() {
     async function load() {
       try {
         const [
-          dashRes, sigRes, regRes, movRes, snapRes, clusterRes,
+          dashRes, sigRes, regRes, regStateRes, movRes, snapRes, clusterRes,
           spyW, qqqW, iwmW, spyD, qqqD, iwmD,
           dpSecRes, insiderRes, shortRes, themesRes, consensusRes
         ] = await Promise.allSettled([
           axlfiApi.dashboard(),
           axlfiApi.signals(),
           axlfiApi.regime(),
+          axlfiApi.regimeState(),
           axlfiApi.movers(),
           axlfiApi.snapshot(),
           axlfiApi.clusters('sp500'),
@@ -203,7 +222,11 @@ export function AXLFIIntel() {
 
         if (dashRes.status === 'fulfilled') setDashboard(dashRes.value);
         if (sigRes.status === 'fulfilled') setSignals(sigRes.value);
-        if (regRes.status === 'fulfilled') setRegime((regRes.value as any)?.regime);
+        if (regStateRes.status === 'fulfilled' && regStateRes.value) {
+          setRegime(regStateRes.value);
+        } else if (regRes.status === 'fulfilled') {
+          setRegime((regRes.value as any)?.regime || regRes.value);
+        }
         if (movRes.status === 'fulfilled') setMovers(movRes.value);
         if (snapRes.status === 'fulfilled') setSnapshot(snapRes.value);
         if (clusterRes.status === 'fulfilled') setClusters(clusterRes.value);

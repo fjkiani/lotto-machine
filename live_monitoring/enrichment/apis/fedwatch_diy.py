@@ -111,57 +111,107 @@ class CMERealtimeSource:
             from live_monitoring.enrichment.apis.cme_api_client import FedWatchData
             
             fw_data = self._client.get_fedwatch_data()
-            if not fw_data:
+            if not fw_data or (fw_data.current_rate_low == 0 and fw_data.current_rate_high == 0):
                 return None
 
-            # Convert FedWatchData to dict format expected by FedWatchEngine
-            # Build rate_path with single meeting for now (CME API returns next meeting)
-            meeting = FOMCMeeting(
-                date=fw_data.meeting_date,
-                label=fw_data.meeting_label,
-                month_code="",
-                implied_rate=(fw_data.current_rate_low + fw_data.current_rate_high) / 2,
-                post_meeting_rate=0.0,
-                delta_bps=fw_data.total_cuts_priced,
-                p_cut_25=fw_data.p_cut_25,
-                p_hold=fw_data.p_hold,
-                p_hike_25=fw_data.p_hike_25,
-                cumulative_bps=fw_data.total_cuts_priced,
-                days_away=0,
-            )
-            
-            # Calculate days_away
-            try:
-                from datetime import date as dt_date
-                if fw_data.meeting_date:
-                    mtg_date = dt_date.fromisoformat(fw_data.meeting_date)
-                    meeting.days_away = (mtg_date - dt_date.today()).days
-            except Exception:
-                pass
+            from datetime import date as dt_date
+            today = dt_date.today()
+            cur_mid = round((fw_data.current_rate_low + fw_data.current_rate_high) / 2.0, 4)
+            cur_lo_bps = fw_data.current_rate_low * 100.0
 
-            # Build summary string
-            dom_prob = fw_data.dominant_probability
-            dom_map = {
-                "cut_50": f"{fw_data.p_cut_50:.0f}% chance of 50bp cut",
-                "cut_25": f"{fw_data.p_cut_25:.0f}% chance of 25bp cut",
-                "hold": f"{fw_data.p_hold:.0f}% chance of no change",
-                "hike_25": f"{fw_data.p_hike_25:.0f}% chance of 25bp hike",
-                "hike_50": f"{fw_data.p_hike_50:.0f}% chance of 50bp hike",
-            }
-            summary = dom_map.get(dom_prob, "FedWatch data available")
+            payload = (fw_data.raw_response or {}).get("payload", []) if isinstance(fw_data.raw_response, dict) else []
+            meetings: List[FOMCMeeting] = []
+            prev_mid = cur_mid
+
+            for item in payload:
+                m_dt = item.get("meetingDt", "")
+                p_codes = item.get("productCode") or []
+                m_code = p_codes[0] if p_codes else ""
+                try:
+                    d_obj = dt_date.fromisoformat(m_dt)
+                    d_away = (d_obj - today).days
+                    lbl = d_obj.strftime("%b %-d, %Y")
+                except Exception:
+                    d_away = 0
+                    lbl = m_dt
+
+                ranges = item.get("rateRange", [])
+                exp_mid_bps = sum(
+                    ((float(r["lowerRt"]) + float(r["upperRt"])) / 2.0) * float(r["probability"])
+                    for r in ranges
+                ) if ranges else (cur_mid * 100.0)
+                exp_rate = round(exp_mid_bps / 100.0, 4)
+
+                # Step probabilities vs prior meeting expected lower bound (or current target on first meeting)
+                ref_lo_bps = round(prev_mid * 100.0 - 12.5)
+                pc25 = phold = ph25 = 0.0
+                for r in ranges:
+                    lo = float(r.get("lowerRt", ref_lo_bps))
+                    prob_pct = float(r.get("probability", 0.0)) * 100.0
+                    diff = round(lo - ref_lo_bps)
+                    if diff < 0:
+                        pc25 += prob_pct
+                    elif diff == 0:
+                        phold += prob_pct
+                    else:
+                        ph25 += prob_pct
+
+                delta_bps = round((prev_mid - exp_rate) * 100.0, 1)
+                cumul_bps = round((cur_mid - exp_rate) * 100.0, 1)
+
+                meetings.append(FOMCMeeting(
+                    date=m_dt,
+                    label=lbl,
+                    month_code=m_code,
+                    implied_rate=exp_rate,
+                    post_meeting_rate=exp_rate,
+                    delta_bps=delta_bps,
+                    p_cut_25=round(pc25, 1),
+                    p_hold=round(phold, 1),
+                    p_hike_25=round(ph25, 1),
+                    cumulative_bps=cumul_bps,
+                    days_away=d_away,
+                ))
+                prev_mid = exp_rate
+
+            if not meetings:
+                meetings.append(FOMCMeeting(
+                    date=fw_data.meeting_date,
+                    label=fw_data.meeting_label,
+                    month_code="",
+                    implied_rate=cur_mid,
+                    post_meeting_rate=cur_mid,
+                    delta_bps=fw_data.total_cuts_priced,
+                    p_cut_25=fw_data.p_cut_25,
+                    p_hold=fw_data.p_hold,
+                    p_hike_25=fw_data.p_hike_25,
+                    cumulative_bps=fw_data.total_cuts_priced,
+                    days_away=0,
+                ))
+
+            total_cuts_bps = meetings[-1].cumulative_bps
+            n_moves = round(total_cuts_bps / 25.0, 1)
+            direction = "cuts" if total_cuts_bps > 0 else "hikes" if total_cuts_bps < 0 else "no change"
+            next_m = meetings[0]
+            summary = (
+                f"CME FedWatch Realtime ({next_m.label}): "
+                f"Hike {next_m.p_hike_25:.1f}% · Hold {next_m.p_hold:.1f}% · Cut {next_m.p_cut_25:.1f}% | "
+                f"Pricing {abs(total_cuts_bps):.0f}bp of {direction} through {meetings[-1].label}"
+            )
 
             return {
-                "source": fw_data.source,
-                "current_rate": (fw_data.current_rate_low + fw_data.current_rate_high) / 2,
+                "source": "cme_fedwatch_realtime_api",
+                "cme_authenticated": True,
+                "calculation_timestamp": fw_data.timestamp,
+                "current_rate": cur_mid,
                 "current_range": [fw_data.current_rate_low, fw_data.current_rate_high],
-                "current_midpoint": (fw_data.current_rate_low + fw_data.current_rate_high) / 2,
+                "current_midpoint": cur_mid,
                 "timestamp": fw_data.timestamp,
-                "next_meeting": asdict(meeting),
-                "rate_path": [asdict(meeting)],
-                "total_cuts_bps": fw_data.total_cuts_priced,
-                "total_cuts_count": fw_data.total_cuts_priced / 25.0 if fw_data.total_cuts_priced else 0,
+                "next_meeting": asdict(next_m),
+                "rate_path": [asdict(m) for m in meetings],
+                "total_cuts_bps": total_cuts_bps,
+                "total_cuts_count": n_moves,
                 "summary": summary,
-                "cme_raw": fw_data.raw_response,
             }
         except Exception as e:
             logger.warning(f"CMERealtimeSource.fetch() error: {e}")

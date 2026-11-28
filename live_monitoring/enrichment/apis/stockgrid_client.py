@@ -132,10 +132,12 @@ class StockgridClient:
 
     @staticmethod
     def _normalize_auth_secret(raw: str) -> str:
-        """Strip accidental 'Bearer ' paste; never log the value."""
+        """Strip accidental 'Bearer ' or 'sb-...-auth-token=' paste; never log value."""
         val = (raw or "").strip()
         if val.lower().startswith("bearer "):
             val = val[7:].strip()
+        if "=eyJ" in val and ";" not in val:
+            val = val.split("=", 1)[1].strip()
         return val
 
     @staticmethod

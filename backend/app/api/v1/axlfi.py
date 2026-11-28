@@ -337,6 +337,30 @@ async def insiders_overview():
     return _safe_call(_run, "Insiders overview")
 
 
+@router.get("/insiders/clusters")
+async def insiders_clusters():
+    """
+    Pro — GET /insiders/clusters.
+    Returns insider cluster buy signals. 403 → 404 (fail-closed).
+    """
+    def _run():
+        data = _get_client().get_insiders_clusters()
+        return _require_data(data, "Insiders clusters unavailable (Pro)", pro=True)
+    return _safe_call(_run, "Insiders clusters")
+
+
+@router.get("/insiders/trades")
+async def insiders_trades(limit: int = Query(50, ge=1, le=200)):
+    """
+    Pro — GET /insiders/trades.
+    Returns recent insider trades. 403 → 404 (fail-closed).
+    """
+    def _run():
+        data = _get_client().get_insiders_trades(limit=limit)
+        return _require_data(data, "Insiders trades unavailable (Pro)", pro=True)
+    return _safe_call(_run, "Insiders trades")
+
+
 @router.get("/insiders/{symbol}")
 async def insiders_symbol(symbol: str):
     """Pro-gated insiders for a ticker. Fail-closed on 403/paywall."""
@@ -349,7 +373,19 @@ async def insiders_symbol(symbol: str):
     return _safe_call(_run, "Insiders ticker")
 
 
-# ── Institutions (PUBLIC) ────────────────────────────────────────────────
+# ── Institutions (PUBLIC + PRO consensus) ────────────────────────────────
+
+@router.get("/institutions/consensus")
+async def institutions_consensus():
+    """
+    Pro — GET /institutions/consensus.
+    Returns 13F consensus: bought vs sold tickers. 403 → 404 (fail-closed).
+    """
+    def _run():
+        data = _get_client().get_institutions_consensus()
+        return _require_data(data, "Institutions consensus unavailable (Pro)", pro=True)
+    return _safe_call(_run, "Institutions consensus")
+
 
 @router.get("/institutions/{symbol}")
 async def institutions_symbol(symbol: str):
@@ -503,30 +539,6 @@ async def regime_state():
     return _safe_call(_run, "Regime state")
 
 
-@router.get("/insiders/clusters")
-async def insiders_clusters():
-    """
-    Pro — GET /insiders/clusters.
-    Returns insider cluster buy signals. 403 → 404 (fail-closed).
-    """
-    def _run():
-        data = _get_client().get_insiders_clusters()
-        return _require_data(data, "Insiders clusters unavailable (Pro)", pro=True)
-    return _safe_call(_run, "Insiders clusters")
-
-
-@router.get("/insiders/trades")
-async def insiders_trades(limit: int = Query(50, ge=1, le=200)):
-    """
-    Pro — GET /insiders/trades.
-    Returns recent insider trades. 403 → 404 (fail-closed).
-    """
-    def _run():
-        data = _get_client().get_insiders_trades(limit=limit)
-        return _require_data(data, "Insiders trades unavailable (Pro)", pro=True)
-    return _safe_call(_run, "Insiders trades")
-
-
 @router.get("/themes/{book}")
 async def themes_book(book: str):
     """
@@ -541,18 +553,6 @@ async def themes_book(book: str):
         data = _get_client().get_themes_book(name)
         return _require_data(data, f"Theme book '{name}' unavailable (Pro)", pro=True)
     return _safe_call(_run, f"Themes {name}")
-
-
-@router.get("/institutions/consensus")
-async def institutions_consensus():
-    """
-    Pro — GET /institutions/consensus.
-    Returns 13F consensus: bought vs sold tickers. 403 → 404 (fail-closed).
-    """
-    def _run():
-        data = _get_client().get_institutions_consensus()
-        return _require_data(data, "Institutions consensus unavailable (Pro)", pro=True)
-    return _safe_call(_run, "Institutions consensus")
 
 
 @router.get("/leadership/leaders")

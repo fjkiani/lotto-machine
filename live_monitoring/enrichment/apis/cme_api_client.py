@@ -123,7 +123,7 @@ class CMEAPIClient:
     FEDWATCH_PROBABILITIES = f"{BASE_URL}/CmeWS/mvc/FedWatchTool/FedWatch/probabilities"
     
     # CME FedWatch Realtime REST API base URL (from environment or default)
-    FEDWATCH_API_BASE = os.getenv("CME_FEDWATCH_BASE_URL", "https://api.cmegroup.com/fedwatch/v1")
+    FEDWATCH_API_BASE = os.getenv("CME_FEDWATCH_BASE_URL", "https://markets.api.cmegroup.com/fedwatch_rt/v1")
     
     def __init__(
         self,
@@ -144,7 +144,8 @@ class CMEAPIClient:
         # OAuth2 credentials
         self.api_id = api_id or os.getenv('CME_API_ID', '')
         self.api_password = api_password or os.getenv('CME_API_PASSWORD', '')
-        self.auth_url = auth_url or os.getenv('CME_AUTH_URL', '')
+        self.auth_url = auth_url or os.getenv('CME_AUTH_URL', 'https://auth.cmegroup.com/as/token.oauth2')
+        self.FEDWATCH_API_BASE = os.getenv('CME_FEDWATCH_BASE_URL', 'https://markets.api.cmegroup.com/fedwatch_rt/v1').rstrip('/')
         
         # Legacy support
         self.token = os.getenv('CME_API_TOKEN', '')
@@ -595,9 +596,64 @@ class CMEAPIClient:
         forecast = self.get_forecasts_latest()
         if forecast:
             try:
-                # Parse CME Realtime response format
-                # Expected: {"meetingDate": "2026-01-29", "currentRate": "375-400", 
-                #            "probabilities": [{"change": "-25", "probability": 65.0}, ...]}
+                # Official CME /fedwatch_rt/v1/forecasts/latest payload:
+                # {"payload": [{"calculationTimestamp": "...", "currentReportingRt": "375-400",
+                #   "productCode": ["ZQZ6"], "meetingDt": "2026-12-09", "reportingDt": "2026-11-27",
+                #   "rateRange": [{"lowerRt": 375, "upperRt": 400, "probability": 0.010924}, ...]}, ...]}
+                payload = forecast.get("payload") if isinstance(forecast, dict) else None
+                if isinstance(payload, list) and payload:
+                    first = payload[0]
+                    meeting_date = first.get("meetingDt", "")
+                    cur_str = first.get("currentReportingRt", "")
+                    parts = [float(x) for x in cur_str.split("-") if x.strip()]
+                    cur_lo_bps = parts[0] if len(parts) == 2 else 375.0
+                    cur_hi_bps = parts[1] if len(parts) == 2 else 400.0
+                    rate_low = cur_lo_bps / 100.0
+                    rate_high = cur_hi_bps / 100.0
+                    cur_mid_bps = (cur_lo_bps + cur_hi_bps) / 2.0
+
+                    p_cut_50 = p_cut_25 = p_hold = p_hike_25 = p_hike_50 = 0.0
+                    for rr in first.get("rateRange", []):
+                        lo = float(rr.get("lowerRt", cur_lo_bps))
+                        prob_pct = float(rr.get("probability", 0.0)) * 100.0
+                        diff_bps = round(lo - cur_lo_bps)
+                        if diff_bps <= -50:
+                            p_cut_50 += prob_pct
+                        elif diff_bps == -25:
+                            p_cut_25 += prob_pct
+                        elif diff_bps == 0:
+                            p_hold += prob_pct
+                        elif diff_bps == 25:
+                            p_hike_25 += prob_pct
+                        elif diff_bps >= 50:
+                            p_hike_50 += prob_pct
+
+                    # Compute cumulative cuts/hikes priced by final meeting in payload
+                    last_mtg = payload[-1]
+                    last_expected_mid_bps = sum(
+                        ((float(rr["lowerRt"]) + float(rr["upperRt"])) / 2.0) * float(rr["probability"])
+                        for rr in last_mtg.get("rateRange", [])
+                    ) or cur_mid_bps
+                    # Positive = net cuts in bps, Negative = net hikes in bps
+                    total_cuts = round(cur_mid_bps - last_expected_mid_bps, 1)
+
+                    return FedWatchData(
+                        meeting_date=meeting_date,
+                        meeting_label=meeting_date,
+                        current_rate_range=f"{rate_low:.2f}-{rate_high:.2f}",
+                        current_rate_low=rate_low,
+                        current_rate_high=rate_high,
+                        p_cut_50=round(p_cut_50, 2),
+                        p_cut_25=round(p_cut_25, 2),
+                        p_hold=round(p_hold, 2),
+                        p_hike_25=round(p_hike_25, 2),
+                        p_hike_50=round(p_hike_50, 2),
+                        total_cuts_priced=total_cuts,
+                        source="cme_fedwatch_realtime_api",
+                        timestamp=first.get("calculationTimestamp") or now_iso,
+                        raw_response=forecast,
+                    )
+
                 meeting_date = forecast.get("meetingDate", forecast.get("meeting_date", ""))
                 meeting_label = forecast.get("meetingLabel", forecast.get("meeting_label", ""))
                 current_rate = forecast.get("currentRate", forecast.get("current_rate", ""))
