@@ -34,7 +34,7 @@ export function WidgetGrid() {
         <SystemHealth />
       </div>
 
-      {/* DP Edge Dashboard - Full Width (CRITICAL - 89.8% WR!) */}
+      {/* DP Edge Dashboard - Full Width */}
       <div className="col-span-12">
         <DPEdgeDashboard />
       </div>

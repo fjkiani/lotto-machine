@@ -1,7 +1,7 @@
 import { Header } from '../components/layout/Header';
 import { Sidebar } from '../components/layout/Sidebar';
 import { WidgetGrid } from '../components/layout/WidgetGrid';
-import { ChartTest } from '../components/charts/ChartTest';
+import { ChartContainer } from '../components/charts/ChartContainer';
 
 export function Dashboard() {
   return (
@@ -11,7 +11,7 @@ export function Dashboard() {
         <Sidebar />
         <main className="flex-1 p-6">
           <div className="mb-6">
-            <ChartTest />
+            <ChartContainer />
           </div>
           <WidgetGrid />
         </main>
@@ -19,4 +19,3 @@ export function Dashboard() {
     </div>
   );
 }
-

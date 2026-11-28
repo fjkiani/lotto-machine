@@ -1,11 +1,76 @@
 /**
  * API Client for Alpha Terminal Backend
+ * 
+ * URL Resolution:
+ * - In dev mode (Vite), uses relative paths that go through Vite's dev proxy
+ * - In production, uses VITE_API_URL from .env.production
+ * - Dead URLs (lotto-machine-wr6t) are filtered out automatically
  */
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
-const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:8000/api/v1';
-// Monitor endpoints live on root (BaseHTTPServer), not under /api/v1
-const MONITOR_URL = import.meta.env.VITE_MONITOR_URL || API_URL.replace('/api/v1', '');
+const DEAD_URL_PATTERNS = ['lotto-machine-wr6t'];
+
+function isDeadUrl(url: string): boolean {
+  return DEAD_URL_PATTERNS.some(pattern => url.includes(pattern));
+}
+
+function getApiBaseUrl(): string {
+  const envUrl = import.meta.env.VITE_API_URL;
+  
+  // In dev mode, prefer Vite proxy (relative paths)
+  if (import.meta.env.DEV) {
+    // If a URL is set but it's the dead one, ignore it
+    if (envUrl && isDeadUrl(envUrl)) {
+      return '/api/v1';
+    }
+    // If no URL set or it's localhost, use proxy
+    if (!envUrl || envUrl.includes('localhost') || envUrl.includes('127.0.0.1')) {
+      return '/api/v1';
+    }
+  }
+  
+  // In production, use env URL but filter dead ones
+  if (envUrl && !isDeadUrl(envUrl)) {
+    return envUrl;
+  }
+  
+  // Ultimate fallback
+  return '/api/v1';
+}
+
+function getWsBaseUrl(): string {
+  const envUrl = import.meta.env.VITE_WS_URL;
+  
+  if (envUrl && !isDeadUrl(envUrl)) {
+    return envUrl;
+  }
+  
+  // In dev, use relative WS path
+  if (import.meta.env.DEV) {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${protocol}//${window.location.host}/api/v1`;
+  }
+  
+  return 'ws://localhost:8000/api/v1';
+}
+
+function getMonitorBaseUrl(): string {
+  const envUrl = import.meta.env.VITE_MONITOR_URL;
+  
+  if (envUrl && !isDeadUrl(envUrl)) {
+    return envUrl;
+  }
+  
+  // In dev, use empty string (relative paths go through Vite proxy)
+  if (import.meta.env.DEV) {
+    return '';
+  }
+  
+  return '';
+}
+
+const API_URL = getApiBaseUrl();
+const WS_URL = getWsBaseUrl();
+const MONITOR_URL = getMonitorBaseUrl();
 
 const DEFAULT_TIMEOUT_MS = 10_000; // 10s — fail fast, don't hang
 
@@ -90,12 +155,12 @@ export const signalsApi = {
 export const agentsApi = {
   analyze: (agentName: string, data?: any) =>
     api.post(`/agents/${agentName}/analyze`, data || {}),
-  getNarrative: () => api.get('/agents/narrative/current', 15_000), // narrative is slow — 15s
+  getNarrative: () => api.get('/agents/narrative/current', 15_000),
   askNarrative: (question: string) =>
     api.post('/agents/narrative/ask', { question }, 15_000),
 };
 
-// DP Edge (89.8% WR Proven!)
+// DP Edge (DP level reaction analysis)
 export const dpApi = {
   getEdgeStats: () => api.get('/dp/edge-stats'),
   getRecentInteractions: (days: number = 1, symbol?: string) => {
@@ -166,7 +231,6 @@ export const killchainApi = {
   scan: () => api.get('/killchain/scan'),
   narrative: () => api.get('/killchain/narrative'),
   gex: (symbol: string) => api.get(`/killchain/gex/${symbol}`),
-  // 🐺 Triple Confluence Monitor — hits ROOT endpoints (uses timeout)
   monitor: async () => {
     const { signal, clear } = withTimeout();
     try {
@@ -241,17 +305,35 @@ export const optionsApi = {
 
 // AXLFI Intelligence (Dark Pool + Option Walls + Signals + Clusters)
 export const axlfiApi = {
-  dashboard:     ()                    => api.get('/axlfi/dashboard', 15_000),
-  signals:       ()                    => api.get('/axlfi/signals'),
-  regime:        ()                    => api.get('/axlfi/regime'),
-  movers:        ()                    => api.get('/axlfi/movers'),
-  optionWalls:   (sym: string)         => api.get(`/axlfi/option-walls/${sym}`),
-  wallsToday:    (sym: string)         => api.get(`/axlfi/option-walls/${sym}/today`),
-  snapshot:      ()                    => api.get('/axlfi/snapshot'),
-  clusters:      (u: string = 'sp500') => api.get(`/axlfi/clusters?universe=${u}`),
-  info:          (sym: string)         => api.get(`/axlfi/info/${sym}`),
-  detail:        (sym: string, w = 30) => api.get(`/axlfi/detail/${sym}?window=${w}`),
-  earningsIntel: (tickers: string[])   => api.get(`/axlfi/earnings-intel?tickers=${tickers.join(',')}`),
+  dashboard:              ()                                                     => api.get('/axlfi/dashboard', 15_000),
+  signals:                ()                                                     => api.get('/axlfi/signals'),
+  regime:                 ()                                                     => api.get('/axlfi/regime'),
+  regimeState:            ()                                                     => api.get('/axlfi/regime/state'),
+  movers:                 ()                                                     => api.get('/axlfi/movers'),
+  optionWalls:            (sym: string)                                          => api.get(`/axlfi/option-walls/${sym}`),
+  wallsToday:             (sym: string)                                          => api.get(`/axlfi/option-walls/${sym}/today`),
+  snapshot:               ()                                                     => api.get('/axlfi/snapshot'),
+  clusters:               (u: string = 'sp500')                                  => api.get(`/axlfi/clusters?universe=${u}`),
+  info:                   (sym: string)                                          => api.get(`/axlfi/info/${sym}`),
+  detail:                 (sym: string, w = 30)                                  => api.get(`/axlfi/detail/${sym}?window=${w}`),
+  earningsIntel:          (tickers: string[])                                    => api.get(`/axlfi/earnings-intel?tickers=${tickers.join(',')}`),
+  darkpoolSectors:        ()                                                     => api.get('/axlfi/darkpool-sectors'),
+  shortInterestLeaderboard: (limit: number = 15)                                 => api.get(`/axlfi/short-interest/leaderboard?limit=${limit}`),
+  shortInterestFails:     (symbol?: string, limit: number = 15)                  => {
+    const params = new URLSearchParams({ limit: limit.toString() });
+    if (symbol) params.append('symbol', symbol);
+    return api.get(`/axlfi/short-interest/fails?${params.toString()}`);
+  },
+  insidersOverview:       ()                                                     => api.get('/axlfi/insiders/overview'),
+  insidersClusters:       (limit: number = 15)                                   => api.get(`/axlfi/insiders/clusters?limit=${limit}`),
+  insidersTrades:         (limit: number = 20)                                   => api.get(`/axlfi/insiders/trades?limit=${limit}`),
+  institutionsConsensus:  (window: string = 'qoq', side: string = 'bought', limit: number = 15) => 
+    api.get(`/axlfi/institutions/consensus?window=${window}&side=${side}&limit=${limit}`),
+  congressTrades:         (limit: number = 25)                                   => api.get(`/axlfi/congress/trades?limit=${limit}`),
+  themesBook:             (book: 'momentum' | 'long' | 'short' = 'momentum')      => api.get(`/axlfi/themes?book=${book}`),
+  leadershipLeaders:      (limit: number = 15)                                   => api.get(`/axlfi/leadership/leaders?limit=${limit}`),
+  fundamentals:           (symbol: string)                                       => api.get(`/axlfi/fundamentals/${symbol}`),
+  backtesterMetrics:      ()                                                     => api.get('/axlfi/backtester/metrics'),
 };
 
 // Morning Brief (zero-click pre-market intelligence)
@@ -268,7 +350,7 @@ export const briefApi = {
     } finally { clear(); }
   },
   generate: async () => {
-    const { signal, clear } = withTimeout(120_000); // generation can be slow
+    const { signal, clear } = withTimeout(120_000);
     try {
       const res = await fetch(`${MONITOR_URL}/morning-brief/generate`, { signal });
       if (!res.ok) throw new Error(`Brief generate: ${res.statusText}`);
@@ -294,4 +376,3 @@ export const briefApi = {
 export const intradayApi = {
   snapshot: () => api.get('/intraday/snapshot'),
 };
-

@@ -8,9 +8,11 @@ import { Link, useLocation } from 'react-router-dom';
 const NAV_ITEMS = [
     { path: '/', label: "Today's Brief", icon: '📋' },
     { path: '/dashboard', label: 'Dashboard', icon: '📊' },
+    { path: '/signals', label: 'Signals', icon: '📡' },
+    { path: '/darkpool', label: 'Dark Pool', icon: '🏦' },
     { path: '/agent-x', label: 'Agent X', icon: '🧠' },
-    { path: '/feds', label: 'The Feds', icon: '🏦' },
-    { path: '/politicians', label: 'Politicians', icon: '🏛️' },
+    { path: '/feds', label: 'The Feds', icon: '🏛️' },
+    { path: '/politicians', label: 'Politicians', icon: '👔' },
     { path: '/exploit', label: 'Exploit', icon: '🐺' },
     { path: '/signal-chain', label: 'Signal Chain', icon: '⛓️' },
     { path: '/axlfi', label: 'AXLFI Intel', icon: '🛰️' },
