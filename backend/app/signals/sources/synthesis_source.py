@@ -205,14 +205,18 @@ def fetch_synthesis_master(signals: List[dict]) -> Optional[dict]:
             fed_sentiment="NEUTRAL",
             trump_risk="LOW",
         )
-        spy_supports, spy_res = brain.clusterer.cluster_levels(
-            _levels_from_signals(signals, "SPY"), spy_px or qqq_px, "SPY"
-        )
-        qqq_supports, qqq_res = brain.clusterer.cluster_levels(
-            _levels_from_signals(signals, "QQQ"), qqq_px or spy_px, "QQQ"
-        )
-        spy_state = brain._build_state("SPY", spy_px or qqq_px, spy_supports, spy_res)
-        qqq_state = brain._build_state("QQQ", qqq_px or spy_px, qqq_supports, qqq_res)
+        spy_state = None
+        if spy_px > 0:
+            spy_supports, spy_res = brain.clusterer.cluster_levels(
+                _levels_from_signals(signals, "SPY"), spy_px, "SPY"
+            )
+            spy_state = brain._build_state("SPY", spy_px, spy_supports, spy_res)
+        qqq_state = None
+        if qqq_px > 0:
+            qqq_supports, qqq_res = brain.clusterer.cluster_levels(
+                _levels_from_signals(signals, "QQQ"), qqq_px, "QQQ"
+            )
+            qqq_state = brain._build_state("QQQ", qqq_px, qqq_supports, qqq_res)
         cross = brain.cross_asset_analyzer.analyze(spy_state, qqq_state)
         confluence = brain.confluence_scorer.calculate(spy_state, qqq_state, context, cross)
         result = brain.synthesizer.synthesize(spy_state, qqq_state, context, confluence, cross)

@@ -113,6 +113,65 @@ def test_fetch_clusters_stack_without_calling_yahoo(monkeypatch):
     assert row["action"] in {"LONG", "SHORT", "WATCH", "AVOID"}
 
 
+def test_spy_only_stack_does_not_invent_a_qqq_price(monkeypatch):
+    import yfinance
+
+    monkeypatch.setattr(yfinance, "Ticker", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("yahoo")))
+    from backend.app.signals.sources import synthesis_source as src
+
+    seen = []
+    real = src.fetch_synthesis_master
+
+    class _Brain:
+        def __init__(self):
+            self.clusterer = self
+            self.cross_asset_analyzer = self
+            self.confluence_scorer = self
+            self.synthesizer = self
+
+        def cluster_levels(self, levels, price, symbol):
+            seen.append((symbol, price, len(levels)))
+            return [], []
+
+        def _build_state(self, symbol, price, supports, resistances):
+            seen.append(("state", symbol, price))
+            return None
+
+        def analyze(self, spy_state, qqq_state):
+            return {"signal": "NEUTRAL", "detail": "", "boost": 0}
+
+        def calculate(self, spy_state, qqq_state, context, cross):
+            from live_monitoring.agents.signal_brain.models import Bias, ConfluenceScore
+            return ConfluenceScore(score=10, bias=Bias.NEUTRAL)
+
+        def synthesize(self, spy_state, qqq_state, context, confluence, cross):
+            assert qqq_state is None
+            assert context.qqq_price == 0
+            from live_monitoring.agents.signal_brain.models import SynthesisResult, MarketContext
+            from datetime import datetime, timezone
+            return SynthesisResult(
+                timestamp=datetime.now(timezone.utc),
+                symbols=["SPY"],
+                context=MarketContext(),
+                confluence=confluence,
+                recommendation=None,
+            )
+
+    monkeypatch.setattr(
+        "live_monitoring.agents.signal_brain.SignalBrainEngine",
+        _Brain,
+    )
+    src._CACHE["row"] = None
+    src._CACHE["ts"] = 0.0
+    row = src.fetch_synthesis_master(
+        [{"symbol": "SPY", "source": "AlertDB", "action": "SHORT", "entry_price": 728.32, "stop_price": 733.0, "target_price": 720.0}]
+    )
+    assert row is None
+    assert ("QQQ", 728.32, 0) not in seen
+    assert not any(item[0] == "state" and item[1] == "QQQ" for item in seen)
+    assert real
+
+
 def test_missing_recommendation_returns_none():
     result = _result()
     result.recommendation = None
