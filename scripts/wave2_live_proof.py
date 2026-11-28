@@ -4,6 +4,11 @@
 ==========================================
 Tests all Wave 2 APIs live and generates HF_LIVE_EDGE_PACK.json.
 
+Includes:
+- Component smoke tests (7 APIs)
+- Real E2E universe_signals from fetch_darkpool_universe()
+- Live regime_state from AXLFI Pro
+
 Required env vars:
 - AXLFI_SESSION_COOKIE (Pro JWT)
 - FMP_API_KEY
@@ -20,6 +25,7 @@ Output:
 
 Author: Wave 2 Multi-API Edge (Nov 2026)
 """
+import asyncio
 import json
 import os
 import sys
@@ -179,8 +185,62 @@ def test_darkpool_confluence() -> Dict[str, Any]:
     return result
 
 
+def fetch_regime_state() -> Dict[str, Any]:
+    """Fetch live regime_state from AXLFI Pro."""
+    result = {"passed": False}
+    try:
+        from live_monitoring.enrichment.apis.stockgrid_client import StockgridClient
+        client = StockgridClient()
+        regime = client.get_regime_state()
+        if regime:
+            result["passed"] = True
+            result["regime_state"] = {
+                "tier": regime.get("label") or regime.get("tier"),
+                "level": regime.get("level"),
+                "long": regime.get("long"),
+                "long_share_pct": regime.get("long_share_pct"),
+                "http_status": getattr(client, "last_fetch_meta", {}).get("http_status", 200),
+            }
+        else:
+            result["error"] = "No regime data returned"
+    except Exception as exc:
+        result["error"] = str(exc)
+    return result
+
+
+def fetch_universe_signals() -> Dict[str, Any]:
+    """Fetch live universe_signals from fetch_darkpool_universe()."""
+    result = {"passed": False, "signals": []}
+    try:
+        from backend.app.signals.sources.darkpool_source import fetch_darkpool_universe
+        
+        signals = fetch_darkpool_universe(regime_tier=1)
+        
+        if signals:
+            result["passed"] = True
+            result["signal_count"] = len(signals)
+            result["signals"] = []
+            for sig in signals[:20]:
+                result["signals"].append({
+                    "symbol": sig.get("symbol") or sig.get("ticker"),
+                    "action": sig.get("action") or sig.get("direction"),
+                    "confidence": sig.get("confidence"),
+                    "entry_price": sig.get("entry_price"),
+                    "stop_price": sig.get("stop_price"),
+                    "target_price": sig.get("target_price"),
+                    "risk_reward_ratio": sig.get("risk_reward_ratio") or sig.get("rr"),
+                    "freshness": sig.get("freshness") or sig.get("honesty_label"),
+                    "reasoning_chain": (sig.get("reasoning_chain") or sig.get("reasoning") or [])[:5],
+                })
+        else:
+            result["error"] = "No signals returned (may be outside RTH or no edge detected)"
+    except Exception as exc:
+        result["error"] = str(exc)
+    return result
+
+
 def generate_sellable_proof() -> Dict[str, Any]:
-    """Generate SELLABLE=Y proof document."""
+    """Generate SELLABLE=Y proof document with real E2E signals."""
     logger.info("\n" + "=" * 60)
     logger.info("🚀 Wave 2 Multi-API Edge — Live E2E Proof")
     logger.info("=" * 60 + "\n")
@@ -231,8 +291,35 @@ def generate_sellable_proof() -> Dict[str, Any]:
     results["sellable"] = critical_passed
 
     logger.info("\n" + "=" * 60)
-    logger.info(f"📊 Results: {results['summary']['passed']}/{results['summary']['total']} tests passed")
+    logger.info(f"📊 Component Tests: {results['summary']['passed']}/{results['summary']['total']} passed")
     logger.info(f"🏷️  SELLABLE = {'Y' if results['sellable'] else 'N'}")
+    logger.info("=" * 60 + "\n")
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # Real E2E: regime_state + universe_signals
+    # ══════════════════════════════════════════════════════════════════════════
+    logger.info("Fetching live regime_state from AXLFI Pro...")
+    regime_result = fetch_regime_state()
+    results["regime_state"] = regime_result.get("regime_state") or regime_result
+    if regime_result.get("passed"):
+        rs = regime_result["regime_state"]
+        logger.info(f"  ✅ Regime: {rs.get('tier')} | long={rs.get('long')} | long_share_pct={rs.get('long_share_pct')}")
+    else:
+        logger.info(f"  ⚠️ Regime unavailable: {regime_result.get('error', 'unknown')}")
+
+    logger.info("\nFetching live universe_signals from fetch_darkpool_universe()...")
+    signals_result = fetch_universe_signals()
+    results["universe_signals"] = signals_result.get("signals", [])
+    results["universe_signals_count"] = signals_result.get("signal_count", 0)
+    if signals_result.get("passed"):
+        logger.info(f"  ✅ {signals_result['signal_count']} signals emitted")
+        for sig in signals_result["signals"][:5]:
+            logger.info(f"     {sig['symbol']}: {sig['action']} @ ${sig.get('entry_price', 'N/A')} (conf={sig.get('confidence')})")
+    else:
+        logger.info(f"  ⚠️ No signals: {signals_result.get('error', 'outside RTH or no edge')}")
+
+    logger.info("\n" + "=" * 60)
+    logger.info("📦 HF_LIVE_EDGE_PACK.json ready")
     logger.info("=" * 60 + "\n")
 
     return results

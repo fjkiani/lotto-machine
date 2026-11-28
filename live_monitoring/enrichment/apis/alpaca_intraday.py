@@ -182,15 +182,17 @@ class AlpacaIntradayClient:
 
     def get_vwap_signal(self, symbol: str, direction: str = "LONG") -> Dict[str, Any]:
         """
-        Return VWAP-based confidence adjustment.
+        Return VWAP-based confidence adjustment — TAPE CONFIRMATION logic.
+        
+        Institutional VWAP confirmation (trade WITH tape, not against):
         
         LONG:
-            - Price < VWAP (discount): +5 conf — buying below institutional avg
-            - Price > VWAP (premium): -4 conf — paying more than institutions
+            - Price > VWAP (premium): +5 conf — above institutional intraday VWAP
+            - Price < VWAP (discount): -4 conf — fighting intraday VWAP
             
         SHORT:
-            - Price > VWAP (premium): +5 conf — shorting above institutional avg
-            - Price < VWAP (discount): -4 conf — shorting below institutions
+            - Price < VWAP (discount): +5 conf — below institutional intraday VWAP
+            - Price > VWAP (premium): -4 conf — fighting intraday VWAP
         """
         snap = self.get_vwap_snapshot(symbol)
         
@@ -216,26 +218,26 @@ class AlpacaIntradayClient:
         signal["http_status"] = snap.http_status
 
         if direction.upper() == "LONG":
-            if not snap.is_premium:
-                signal["adjustment"] = 5
-                signal["reason"].append(
-                    f"VWAP discount {snap.premium_pct:.2f}% → +5 LONG conf"
-                )
-            else:
-                signal["adjustment"] = -4
-                signal["reason"].append(
-                    f"VWAP premium {snap.premium_pct:.2f}% → -4 LONG conf"
-                )
-        elif direction.upper() == "SHORT":
             if snap.is_premium:
                 signal["adjustment"] = 5
                 signal["reason"].append(
-                    f"VWAP premium {snap.premium_pct:.2f}% → +5 SHORT conf"
+                    f"Above intraday VWAP {snap.premium_pct:+.2f}% → +5 LONG conf (tape confirms)"
                 )
             else:
                 signal["adjustment"] = -4
                 signal["reason"].append(
-                    f"VWAP discount {snap.premium_pct:.2f}% → -4 SHORT conf"
+                    f"Below intraday VWAP {snap.premium_pct:.2f}% → -4 LONG conf (fighting tape)"
+                )
+        elif direction.upper() == "SHORT":
+            if not snap.is_premium:
+                signal["adjustment"] = 5
+                signal["reason"].append(
+                    f"Below intraday VWAP {snap.premium_pct:.2f}% → +5 SHORT conf (tape confirms)"
+                )
+            else:
+                signal["adjustment"] = -4
+                signal["reason"].append(
+                    f"Above intraday VWAP {snap.premium_pct:+.2f}% → -4 SHORT conf (fighting tape)"
                 )
 
         return signal

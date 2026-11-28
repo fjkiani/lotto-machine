@@ -11,10 +11,11 @@ Signal logic:
     - Honesty labels: LIVE | CACHE_STALE | PAYWALL_FALLBACK
     - Persist every emitted signal into alerts_history.db
 
-Multi-API Confluence (Wave 2):
-    - Alpaca VWAP: +5/-4 conf based on price vs VWAP
-    - FMP Valuation: +4 conf on analyst consensus
-    - Finnhub+Cohere Catalyst: +3/+2 conf on reranked news
+Multi-API Confluence (Wave 2) — TAPE CONFIRMATION:
+    - Alpaca VWAP: +5 when price confirms direction (LONG above VWAP, SHORT below)
+                   -4 when fighting tape (LONG below VWAP, SHORT above)
+    - FMP Valuation: +4 conf on analyst consensus (upside >= 10% + buy)
+    - Finnhub+Cohere Catalyst: +3 (strong rel > 0.7) / +2 (multiple rel > 0.5)
 
 Author: Zo (no hardcoding, no tiered confidence, no fake data)
 """

@@ -145,35 +145,8 @@ class TestAlpacaIntradayClient:
         client = AlpacaIntradayClient()
         assert client is not None
 
-    def test_get_vwap_signal_long_discount(self):
-        """VWAP signal gives +5 for LONG at discount."""
-        from live_monitoring.enrichment.apis.alpaca_intraday import (
-            AlpacaIntradayClient, VWAPSnapshot
-        )
-        
-        client = AlpacaIntradayClient()
-        
-        with patch.object(client, "get_vwap_snapshot") as mock_snap:
-            mock_snap.return_value = VWAPSnapshot(
-                symbol="SPY",
-                price=662.0,
-                vwap=665.0,
-                premium_pct=-0.45,
-                is_premium=False,
-                high=666.0,
-                low=660.0,
-                volume=50_000_000,
-                timestamp="2026-11-28T10:30:00Z",
-                http_status=200,
-            )
-            
-            result = client.get_vwap_signal("SPY", "LONG")
-            
-            assert result["adjustment"] == 5
-            assert "discount" in result["reason"][0].lower()
-
-    def test_get_vwap_signal_long_premium(self):
-        """VWAP signal gives -4 for LONG at premium."""
+    def test_get_vwap_signal_long_premium_confirms(self):
+        """VWAP signal gives +5 for LONG at premium (tape confirms)."""
         from live_monitoring.enrichment.apis.alpaca_intraday import (
             AlpacaIntradayClient, VWAPSnapshot
         )
@@ -196,8 +169,35 @@ class TestAlpacaIntradayClient:
             
             result = client.get_vwap_signal("SPY", "LONG")
             
+            assert result["adjustment"] == 5
+            assert "above" in result["reason"][0].lower() or "confirms" in result["reason"][0].lower()
+
+    def test_get_vwap_signal_long_discount_fights(self):
+        """VWAP signal gives -4 for LONG at discount (fighting tape)."""
+        from live_monitoring.enrichment.apis.alpaca_intraday import (
+            AlpacaIntradayClient, VWAPSnapshot
+        )
+        
+        client = AlpacaIntradayClient()
+        
+        with patch.object(client, "get_vwap_snapshot") as mock_snap:
+            mock_snap.return_value = VWAPSnapshot(
+                symbol="SPY",
+                price=662.0,
+                vwap=665.0,
+                premium_pct=-0.45,
+                is_premium=False,
+                high=666.0,
+                low=660.0,
+                volume=50_000_000,
+                timestamp="2026-11-28T10:30:00Z",
+                http_status=200,
+            )
+            
+            result = client.get_vwap_signal("SPY", "LONG")
+            
             assert result["adjustment"] == -4
-            assert "premium" in result["reason"][0].lower()
+            assert "below" in result["reason"][0].lower() or "fighting" in result["reason"][0].lower()
 
 
 class TestCatalystReranker:
