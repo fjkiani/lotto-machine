@@ -385,6 +385,10 @@ class StockgridClient:
                         break
                 elif "html" in ct:
                     logger.warning(f"⚠️ {path}: HTML shell (legacy route dead) attempt {attempt+1}")
+                    break
+                elif 400 <= r.status_code < 500 and r.status_code != 429:
+                    logger.warning(f"⚠️ {path}: status={r.status_code} (non-retryable 4xx)")
+                    break
                 else:
                     logger.warning(f"⚠️ {path}: status={r.status_code} (attempt {attempt+1})")
             except Exception as e:
@@ -1178,7 +1182,7 @@ class StockgridClient:
         PUBLIC — watchlist quotes. Requires tickers query (422 without).
         Live probe: HTTP 200 with tickers=SPY,QQQ.
         """
-        symbols = [str(t).upper() for t in (tickers or ["SPY", "QQQ"]) if t]
+        symbols = list(dict.fromkeys([str(t).upper() for t in (tickers or ["SPY", "QQQ"]) if t]))
         if not symbols:
             symbols = ["SPY", "QQQ"]
         joined = ",".join(symbols)

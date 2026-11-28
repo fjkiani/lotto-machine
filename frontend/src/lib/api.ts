@@ -72,7 +72,7 @@ const API_URL = getApiBaseUrl();
 const WS_URL = getWsBaseUrl();
 const MONITOR_URL = getMonitorBaseUrl();
 
-const DEFAULT_TIMEOUT_MS = 10_000; // 10s — fail fast, don't hang
+const DEFAULT_TIMEOUT_MS = 40_000; // 40s — allow parallel multi-API fanout + Render cold warmup
 
 function withTimeout(ms: number = DEFAULT_TIMEOUT_MS): { signal: AbortSignal; clear: () => void } {
   const controller = new AbortController();
@@ -313,7 +313,7 @@ export const axlfiApi = {
   optionWalls:            (sym: string)                                          => api.get(`/axlfi/option-walls/${sym}`),
   wallsToday:             (sym: string)                                          => api.get(`/axlfi/option-walls/${sym}/today`),
   snapshot:               ()                                                     => api.get('/axlfi/snapshot'),
-  clusters:               (u: string = 'sp500')                                  => api.get(`/axlfi/clusters?universe=${u}`),
+  clusters:               (u: string = 'sp500')                                  => api.get(`/axlfi/clusters/scan?universe=${u}`),
   info:                   (sym: string)                                          => api.get(`/axlfi/info/${sym}`),
   detail:                 (sym: string, w = 30)                                  => api.get(`/axlfi/detail/${sym}?window=${w}`),
   earningsIntel:          (tickers: string[])                                    => api.get(`/axlfi/earnings-intel?tickers=${tickers.join(',')}`),
@@ -330,9 +330,9 @@ export const axlfiApi = {
   institutionsConsensus:  (window: string = 'qoq', side: string = 'bought', limit: number = 15) => 
     api.get(`/axlfi/institutions/consensus?window=${window}&side=${side}&limit=${limit}`),
   congressTrades:         (limit: number = 25)                                   => api.get(`/axlfi/congress/trades?limit=${limit}`),
-  themesBook:             (book: 'momentum' | 'long' | 'short' = 'momentum')      => api.get(`/axlfi/themes?book=${book}`),
+  themesBook:             (book: 'momentum' | 'long' | 'short' = 'momentum')      => api.get(`/axlfi/themes/${book}`),
   leadershipLeaders:      (limit: number = 15)                                   => api.get(`/axlfi/leadership/leaders?limit=${limit}`),
-  fundamentals:           (symbol: string)                                       => api.get(`/axlfi/fundamentals/${symbol}`),
+  fundamentals:           (symbol: string)                                       => api.get(`/axlfi/charts/${symbol}/fundamentals`),
   backtesterMetrics:      ()                                                     => api.get('/axlfi/backtester/metrics'),
 };
 

@@ -420,7 +420,9 @@ class FedOfficialsBrain:
                                 f"⚠️ ROUTINE: {detail['name']} has traded {ticker} 3+ times — DRIP/mechanical"
                             ]
                         for r in xref.get("reasoning", []):
-                            reasons.append(f"Finnhub: {r}")
+                            msg = f"Finnhub ({ticker}): {r}" if ticker not in r else f"Finnhub: {r}"
+                            if msg not in reasons:
+                                reasons.append(msg)
                         finnhub_signals.append(xref)
 
                     # Save per-person SEC filings to DB (not just MSPR)

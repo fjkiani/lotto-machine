@@ -18,15 +18,16 @@ interface TacticalPositionsProps {
 
 export function TacticalPositions({ dashboard, themes, consensus, signals }: TacticalPositionsProps) {
   const positions = dashboard?.tactical_allocation?.positions || [];
-  const themesList = themes?.themes || themes?.data || themes?.stocks || [];
-  const bought = consensus?.bought || consensus?.top_bought || [];
+  const themesList = themes?.items || themes?.themes || themes?.data || themes?.stocks || [];
+  const held = consensus?.held || [];
+  const bought = consensus?.bought || consensus?.top_bought || held;
   const sold = consensus?.sold || consensus?.top_sold || [];
-  const signalsList = signals?.signals || signals || [];
+  const signalsList = signals?.signals || (Array.isArray(signals) ? signals : []);
 
   // Check if we have ANY data
   const hasPositions = positions.length > 0;
   const hasThemes = Array.isArray(themesList) && themesList.length > 0;
-  const hasConsensus = bought.length > 0 || sold.length > 0;
+  const hasConsensus = bought.length > 0 || sold.length > 0 || held.length > 0;
   const hasSignals = Array.isArray(signalsList) && signalsList.length > 0;
 
   // Loading state - no data at all
@@ -84,8 +85,25 @@ export function TacticalPositions({ dashboard, themes, consensus, signals }: Tac
                 </div>
               ))}
             </div>
+          ) : hasSignals ? (
+            <div className="space-y-1.5">
+              {signalsList.slice(0, 6).map((s: any, i: number) => (
+                <div key={i} className="flex items-center justify-between bg-bg-tertiary rounded-lg px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-text-primary">{s.symbol || s.ticker}</span>
+                    {s.source && <span className="text-[10px] text-text-muted">{s.source}</span>}
+                  </div>
+                  <span
+                    className="text-xs font-semibold"
+                    style={{ color: s.dir === 1 ? '#00ff88' : '#ff3366' }}
+                  >
+                    {s.dir === 1 ? 'LONG' : 'SHORT'}
+                  </span>
+                </div>
+              ))}
+            </div>
           ) : (
-            <div className="text-xs text-text-muted py-2">No tactical positions</div>
+            <div className="text-xs text-text-muted py-2">No active signals</div>
           )}
         </div>
 
@@ -97,27 +115,16 @@ export function TacticalPositions({ dashboard, themes, consensus, signals }: Tac
           {hasThemes ? (
             <div className="space-y-1.5">
               {themesList.slice(0, 6).map((t: any, i: number) => (
-                <div key={i} className="flex items-center justify-between bg-bg-tertiary rounded-lg px-3 py-2">
-                  <span className="text-sm font-bold text-text-primary">{t.ticker || t.symbol}</span>
-                  <span
-                    className="text-xs font-semibold"
-                    style={{ color: (t.score || t.momentum || 0) > 0 ? '#00ff88' : '#ff3366' }}
-                  >
-                    {t.score?.toFixed(1) || t.momentum?.toFixed(1) || '—'}
+                <div key={i} className="flex items-center justify-between bg-bg-tertiary rounded-lg px-3 py-2 gap-2">
+                  <span className="text-xs font-semibold text-text-primary truncate">
+                    {t.title || t.name || t.ticker || t.symbol}
                   </span>
-                </div>
-              ))}
-            </div>
-          ) : hasSignals ? (
-            <div className="space-y-1.5">
-              {signalsList.slice(0, 6).map((s: any, i: number) => (
-                <div key={i} className="flex items-center justify-between bg-bg-tertiary rounded-lg px-3 py-2">
-                  <span className="text-sm font-bold text-text-primary">{s.symbol}</span>
-                  <span
-                    className="text-xs font-semibold"
-                    style={{ color: s.dir === 1 ? '#00ff88' : '#ff3366' }}
-                  >
-                    {s.dir === 1 ? 'BULL' : 'BEAR'}
+                  <span className="text-xs font-mono text-emerald-400 shrink-0">
+                    {Array.isArray(t.tickers)
+                      ? `${t.tickers.length} tkrs`
+                      : (t.score ?? t.momentum) !== undefined
+                        ? Number(t.score ?? t.momentum).toFixed(1)
+                        : 'ACTIVE'}
                   </span>
                 </div>
               ))}

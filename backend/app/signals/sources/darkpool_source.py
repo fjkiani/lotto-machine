@@ -471,9 +471,9 @@ def fetch_darkpool_universe(regime_tier: int = 1) -> List[dict]:
         )
         return out
 
-    for sym in ("QQQ", "IWM"):
-        out.extend(fetch_darkpool_signals(symbol=sym, regime_tier=regime_tier))
+    from concurrent.futures import ThreadPoolExecutor
 
+    symbols_to_fetch: List[str] = ["QQQ", "IWM"]
     try:
         from live_monitoring.enrichment.apis.stockgrid_client import StockgridClient
 
@@ -483,13 +483,24 @@ def fetch_darkpool_universe(regime_tier: int = 1) -> List[dict]:
             single = _leaderboard_single_name(client)
             if single:
                 outliers = [single]
-        have = {s.get("symbol") for s in out}
+        have = {s.get("symbol") for s in out} | set(symbols_to_fetch)
         for sym in outliers:
             if sym and sym not in have:
-                out.extend(fetch_darkpool_signals(symbol=sym, regime_tier=regime_tier))
+                symbols_to_fetch.append(sym)
                 have.add(sym)
     except Exception as exc:
         logger.warning("universe leaderboard probe failed: %s", exc)
+
+    def _fetch_one(sym: str) -> List[dict]:
+        try:
+            return fetch_darkpool_signals(symbol=sym, regime_tier=regime_tier)
+        except Exception as exc:
+            logger.warning("universe parallel fetch failed for %s: %s", sym, exc)
+            return []
+
+    with ThreadPoolExecutor(max_workers=min(6, max(1, len(symbols_to_fetch)))) as pool:
+        for batch in pool.map(_fetch_one, symbols_to_fetch):
+            out.extend(batch or [])
 
     return out
 

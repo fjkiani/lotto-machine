@@ -56,18 +56,19 @@ export function ForwardReturns({ clusters }: ForwardReturnsProps) {
     );
   }
 
-  // Sort by 20d forward return
-  const sorted = [...data].sort((a: any, b: any) => {
-    const aRet = a['20d_forward_return'] ?? a.forward_20d ?? a.ret_20d ?? 0;
-    const bRet = b['20d_forward_return'] ?? b.forward_20d ?? b.ret_20d ?? 0;
-    return bRet - aRet;
-  });
-  const top20 = sorted.slice(0, 20);
+  const TF_IDX: Record<string, number> = { '1d': 0, '2d': 1, '5d': 2, '10d': 3, '20d': 4 };
 
-  // Helper to get return value with fallbacks
+  // Helper to get return value (decimal, e.g. 0.05 = +5%) across v1 and v2/scan schemas
   const getRet = (item: any, tf: string): number => {
+    if (Array.isArray(item.expected) && TF_IDX[tf] !== undefined && typeof item.expected[TF_IDX[tf]] === 'number') {
+      return item.expected[TF_IDX[tf]] / 100.0;
+    }
     return item[`${tf}_forward_return`] ?? item[`forward_${tf}`] ?? item[`ret_${tf}`] ?? 0;
   };
+
+  // Sort by 20d forward return
+  const sorted = [...data].sort((a: any, b: any) => getRet(b, '20d') - getRet(a, '20d'));
+  const top20 = sorted.slice(0, 20);
 
   return (
     <AXLFICard title="Forward Returns Heatmap (SP500)" icon="📊" className="col-span-full">

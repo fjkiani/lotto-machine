@@ -52,6 +52,7 @@ class FMPClient:
     """
 
     BASE = "https://financialmodelingprep.com/stable"
+    _cooldown_until: float = 0.0
 
     def __init__(self, api_key: Optional[str] = None, timeout: int = 10):
         self.api_key = api_key or os.environ.get("FMP_API_KEY", "")
@@ -62,6 +63,10 @@ class FMPClient:
 
     def _get(self, path: str, params: Dict[str, Any] = None) -> Optional[Any]:
         """Make authenticated GET request. Returns None on failure."""
+        import time
+        if time.time() < FMPClient._cooldown_until:
+            self.last_meta = {"path": path, "http_status": 429, "source": "cooldown"}
+            return None
         params = params or {}
         params["apikey"] = self.api_key
         url = f"{self.BASE}{path}"
@@ -74,7 +79,8 @@ class FMPClient:
                 "source": "live",
             }
             if r.status_code in (402, 403, 429):
-                logger.warning(f"FMP {path}: HTTP {r.status_code} (quota/auth)")
+                FMPClient._cooldown_until = time.time() + 120.0
+                logger.warning(f"FMP {path}: HTTP {r.status_code} (quota/auth — 120s cooldown)")
                 return None
             if r.status_code != 200:
                 logger.warning(f"FMP {path}: HTTP {r.status_code}")

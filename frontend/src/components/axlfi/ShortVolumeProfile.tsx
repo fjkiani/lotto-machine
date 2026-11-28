@@ -19,23 +19,24 @@ export function ShortVolumeProfile({ detail }: ShortVolumeProfileProps) {
   let totalVol: number[] = [];
   let svPct: number[] = [];
 
-  // Format 1: individual_short_volume object
-  if (detail?.individual_short_volume) {
-    const sv = detail.individual_short_volume;
-    dates = detail.individual_dark_pool_position_data?.dates || sv.dates || [];
-    shortVol = sv.short_volume || [];
-    totalVol = sv.total_volume || [];
-    svPct = sv.short_volume_pct || sv.short_pct || [];
-  }
-  // Format 2: individual_short_volume_table.data array
-  else if (detail?.individual_short_volume_table?.data) {
+  // Format 1: individual_short_volume_table.data array (complete v2 schema with short_volume_pct)
+  if (detail?.individual_short_volume_table?.data?.length) {
     const rows = detail.individual_short_volume_table.data;
     rows.forEach((row: any) => {
       dates.push(row.date || row.Date || '');
       shortVol.push(row.short_volume || row.shortVolume || 0);
       totalVol.push(row.total_volume || row.totalVolume || 0);
-      svPct.push(row.short_volume_pct || row.short_pct || row.sv_pct || 0);
+      const rawPct = row.short_volume_pct ?? row['short_volume%'] ?? row.short_pct ?? row.sv_pct ?? 0;
+      svPct.push(rawPct > 0 && rawPct <= 1 ? rawPct * 100 : rawPct);
     });
+  }
+  // Format 2: individual_short_volume object
+  else if (detail?.individual_short_volume?.short_volume?.length) {
+    const sv = detail.individual_short_volume;
+    dates = detail.individual_dark_pool_position_data?.dates || sv.dates || [];
+    shortVol = sv.short_volume || [];
+    totalVol = sv.total_volume || [];
+    svPct = (sv.short_volume_pct || sv.short_pct || []).map((v: number) => (v > 0 && v <= 1 ? v * 100 : v));
   }
   // Format 3: points array
   else if (detail?.points) {

@@ -63,7 +63,7 @@ KC_TIMEOUT = 12     # allow full compute (COT + brain); fallback to canonical SQ
 REGIME_TIMEOUT = 2
 INJECT_ENRICH_TIMEOUT = 2  # TE calendar scrape (keep tight)
 MACRO_INJECT_TIMEOUT = 10  # FRED + Cleveland nowcast — was timing out at 2s every cold inject
-PARALLEL_SOURCES_BUDGET = 9.0  # wall-clock cap for monitor + AlertDB + dark pool together
+PARALLEL_SOURCES_BUDGET = 26.0  # wall-clock cap for monitor + AlertDB + 8-symbol multi-API dark pool universe
 
 # Kill-chain inject: MacroRegimeDetector pulls FRED + Cleveland Fed scrape — cache 5m per process
 _MACRO_REGIME_INJECT_CACHE: dict = {"ts": 0.0, "data": None}
@@ -588,6 +588,20 @@ def get_signals(
             all_signals = [s for s in all_signals if s.get("is_master")]
 
         all_signals.sort(key=lambda x: x.get("confidence", 0), reverse=True)
+        # Deduplicate repeated AlertDB rows per (symbol, action, type) so a single ticker never floods the feed
+        deduped_signals: List[dict] = []
+        seen_sig_keys: set = set()
+        for s in all_signals:
+            s_key = (
+                str(s.get("symbol") or "").upper(),
+                str(s.get("action") or "WATCH").upper(),
+                str(s.get("type") or s.get("source") or "").upper(),
+            )
+            if s_key in seen_sig_keys:
+                continue
+            seen_sig_keys.add(s_key)
+            deduped_signals.append(s)
+        all_signals = deduped_signals
         master_count = sum(1 for s in all_signals if s.get("is_master"))
 
         result = {

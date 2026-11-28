@@ -26,7 +26,7 @@ export function KillChainTable({ signalSymbols, thesisValid = true }: KillChainP
   useEffect(() => {
     if (!signalSymbols?.length) return;
 
-    const tickers = signalSymbols.map((s) => s.symbol);
+    const tickers = signalSymbols.slice(0, 10).map((s) => s.symbol);
     setLoading(true);
     setErr(null);
 

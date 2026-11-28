@@ -13,11 +13,13 @@ import { AXLFICard, TIER_COLORS, TIER_LABELS } from './shared';
 import { axlfiApi } from '../../lib/api';
 
 interface RegimeState {
+  as_of?: string;
   current?: {
     label?: string;
     level?: number;
     long?: boolean;
-    sessions?: string;
+    sessions?: number | string;
+    since?: string;
   };
   long_share_pct?: number;
   date?: string;
@@ -74,7 +76,7 @@ export function MarketRegime({ regime }: { regime: any }) {
           <div>
             <div className="text-3xl font-bold" style={{ color }}>{label}</div>
             <div className="text-text-muted text-xs mt-1">
-              Level {tier} • {regime?.date ? new Date(regime.date).toLocaleDateString() : '—'}
+              Level {tier} • As of {regimeState?.as_of || regime?.as_of || (regime?.date ? new Date(regime.date).toLocaleDateString() : 'Live')}
             </div>
           </div>
           <div className="flex gap-1">
@@ -112,7 +114,11 @@ export function MarketRegime({ regime }: { regime: any }) {
         {(sessions || longSharePct !== undefined) && (
           <div className="flex justify-between text-xs text-text-secondary border-t border-border-subtle pt-2 mt-1">
             {sessions && (
-              <span>{sessions}</span>
+              <span>
+                {typeof sessions === 'number'
+                  ? `${sessions} sessions${regimeState?.current?.since ? ` since ${regimeState.current.since}` : ''}`
+                  : sessions}
+              </span>
             )}
             {longSharePct !== undefined && (
               <span style={{ color: longSharePct > 50 ? '#00ff88' : '#ff3366' }}>
