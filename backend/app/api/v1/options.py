@@ -141,15 +141,51 @@ def _get_yf_options_fallback(symbol: str, limit: int = 10) -> "OptionsFlowRespon
         call_vol = sum(c.get('volume', 0) for c in calls)
         put_vol = sum(p.get('volume', 0) for p in puts)
         call_put_ratio = round(call_vol / max(put_vol, 1), 2)
-        
+        put_call_ratio = round(put_vol / max(call_vol, 1), 2)
+        exp_str = chain.get('expiration', '')
+
+        flow_items = []
+        for opt in sorted(calls + puts, key=lambda x: x.get('volume', 0), reverse=True)[:max(limit * 3, 30)]:
+            vol = int(opt.get('volume', 0) or 0)
+            if vol <= 0:
+                continue
+            oi = int(opt.get('openInterest', 0) or 0)
+            last_px = float(opt.get('lastPrice', 0) or 0)
+            iv_val = float(opt.get('impliedVolatility', 0) or 0)
+            delta_val = float(opt.get('delta', 0) or 0)
+            gamma_val = float(opt.get('gamma', 0) or 0)
+            opt_type = 'CALL' if delta_val >= 0 else 'PUT'
+            ratio = vol / max(oi, 1) if oi >= 100 else 0.0
+            is_unusual = oi >= 100 and ratio > 1.5
+            flow_items.append({
+                'strike': float(opt['strike']),
+                'expiration': exp_str,
+                'type': opt_type,
+                'volume': vol,
+                'open_interest': oi,
+                'implied_volatility': iv_val,
+                'delta': delta_val,
+                'gamma': gamma_val,
+                'premium': round(vol * last_px * 100, 2),
+                'unusual': is_unusual,
+                'signal': f"Vol/OI {ratio:.1f}x" if is_unusual else None,
+            })
+
         return OptionsFlowResponse(
             symbol=symbol,
+            flow=flow_items,
+            summary={
+                'total_call_volume': int(call_vol),
+                'total_put_volume': int(put_vol),
+                'put_call_ratio': put_call_ratio,
+                'unusual_count': len(unusual),
+            },
             most_active=most_active,
             unusual_activity=unusual[:limit],
             call_put_ratio=call_put_ratio,
             accumulation_zones={'calls': [], 'puts': []},
             sweeps=[],
-            source='yfinance_fallback',
+            source='yfinance_live',
             timestamp=datetime.now(),
         )
     except HTTPException:
@@ -217,6 +253,8 @@ class Sweep(BaseModel):
 class OptionsFlowResponse(BaseModel):
     """Options flow response"""
     symbol: str
+    flow: List[Dict] = Field(default_factory=list, description="Unified options flow rows for frontend table")
+    summary: Optional[Dict] = Field(default=None, description="Aggregated call/put volume, P/C ratio, unusual count")
     most_active: List[OptionFlow] = Field(default_factory=list)
     unusual_activity: List[UnusualActivity] = Field(default_factory=list)
     call_put_ratio: float = Field(..., description="Call/Put volume ratio")
@@ -418,8 +456,36 @@ async def get_options_flow(
         ],
     }
 
+    put_call_ratio = round(put_vol / max(call_vol, 1), 2)
+    flow_items = [
+        {
+            "strike": p["strike"],
+            "expiration": p["expiration"],
+            "type": p["option_type"],
+            "volume": p["volume"],
+            "open_interest": p["open_interest"],
+            "implied_volatility": float(p["iv"] or 0),
+            "delta": float(p["delta"] or 0),
+            "gamma": 0.0,
+            "premium": round(p["volume"] * p["last_price"] * 100, 2),
+            "unusual": p["open_interest"] >= 100 and (p["volume"] / max(p["open_interest"], 1)) > 1.5,
+            "signal": f"Vol/OI {(p['volume'] / max(p['open_interest'], 1)):.1f}x"
+            if p["open_interest"] >= 100 and (p["volume"] / max(p["open_interest"], 1)) > 1.5
+            else None,
+        }
+        for p in by_volume[:max(limit * 3, 30)]
+        if p["volume"] > 0
+    ]
+
     return OptionsFlowResponse(
         symbol=symbol,
+        flow=flow_items,
+        summary={
+            "total_call_volume": int(call_vol),
+            "total_put_volume": int(put_vol),
+            "put_call_ratio": put_call_ratio,
+            "unusual_count": len(unusual),
+        },
         most_active=most_active,
         unusual_activity=unusual[:limit],
         call_put_ratio=call_put_ratio,

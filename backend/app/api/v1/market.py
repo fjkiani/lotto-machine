@@ -83,11 +83,14 @@ async def get_market_quote(symbol: str):
     """
     Get real-time market quote for a symbol.
     """
+    yf_symbol = "^VIX" if symbol.upper() == "VIX" else ("^GSPC" if symbol.upper() == "SPX" else symbol)
     try:
         try:
             import yfinance as yf
-            ticker = yf.Ticker(symbol)
+            ticker = yf.Ticker(yf_symbol)
             hist = ticker.history(period='1d', interval='1m')
+            if hist.empty:
+                hist = ticker.history(period='5d', interval='15m')
 
             if not hist.empty:
                 latest = hist.iloc[-1]
@@ -116,7 +119,8 @@ async def get_market_quote(symbol: str):
             logger.warning(f"yfinance quote path failed for {symbol}, falling back to Yahoo chart API: {yf_error}")
 
         # Fallback: direct Yahoo chart API (helps when yfinance is rate-limited)
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol.upper()}?interval=1m&range=1d"
+        from urllib.parse import quote as _urlquote
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{_urlquote(yf_symbol.upper())}?interval=1m&range=1d"
         resp = requests.get(url, timeout=8, headers={"User-Agent": "Mozilla/5.0"})
         resp.raise_for_status()
         payload = resp.json()

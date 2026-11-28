@@ -68,42 +68,52 @@ class MorningBriefGeneratorAPI:
         approved = []
         blocked = []
 
-        def _enrich_ticker(t: str) -> Tuple[str, Dict[str, Any]]:
-            """Enrich a single ticker with DP data. Thread-safe."""
-            info = ticker_intel.get(t, {})
-            sv = info.get("sv_pct", 50)
-            dp_dollars = info.get("dp_position_dollars", 0)
+        def _enrich_ticker(t: str) -> Optional[Tuple[str, Tuple[str, Dict[str, Any]]]]:
+            """Enrich a single ticker with live DP data. Thread-safe."""
+            info = dict(ticker_intel.get(t, {}) or {})
+            if not info:
+                try:
+                    dp_live = client.get_ticker_latest(t)
+                    if dp_live:
+                        sv_live = float(dp_live.short_volume_pct)
+                        info = {
+                            "sv_pct": round(sv_live, 1),
+                            "dp_position_dollars": float(dp_live.dp_position_dollars),
+                            "bias": (
+                                "HEAVY_SHORT_VOL" if sv_live > 55
+                                else "ELEVATED" if sv_live > 50
+                                else "NEUTRAL" if sv_live > 45
+                                else "LOW_SHORT_VOL_BULLISH"
+                            ),
+                        }
+                except Exception:
+                    pass
+
+            if not info:
+                return None
+
+            sv = float(info.get("sv_pct", 50))
+            dp_dollars = float(info.get("dp_position_dollars", 0))
             bias = info.get("bias", "UNKNOWN")
 
-            # Fetch current price for share-to-dollar scaling validation
+            # Fetch current price for penny-stock gating + share-to-dollar scaling validation
             current_price = None
             try:
                 import yfinance as yf
                 ticker_obj = yf.Ticker(t)
-                hist = ticker_obj.history(period="1d")
+                hist = ticker_obj.history(period="5d")
                 if len(hist) > 0:
                     current_price = float(hist["Close"].iloc[-1])
             except Exception:
                 pass
 
-            # Validate dp_dollars scaling — if looks like shares, multiply by price
-            # Bug fix: $96.3B for a microcap is impossible; likely shares not dollars
-            if dp_dollars != 0 and current_price and current_price > 0:
-                dp_magnitude = abs(dp_dollars)
-                # If dp_dollars > $500B, it's likely in shares not dollars
-                if dp_magnitude > 500_000_000_000:
-                    logger.warning(f"{t}: dp_position_dollars looks like shares ({dp_magnitude:,.0f}), scaling by ${current_price:.2f}")
-                    dp_dollars = dp_dollars * current_price / 1_000_000  # Convert shares to dollars
+            # Exclude sub-$2 penny/microcap reverse-split artifacts from institutional brief
+            if current_price is not None and current_price < 2.0:
+                return None
 
-            # DP sign convention (AXLFI/Stockgrid)
-            is_dp_distributing = dp_dollars < 0
-            dp_magnitude_b = abs(dp_dollars) / 1e9
-
-            # SV divergence gate
-            is_sv_diverging = sv > 55
-
-            # Check SV trend
+            # Check SV trend + compute realistic 5d net dollar flow when cumulative share series is inflated
             sv_rising = False
+            recent_5d_net_dollars = None
             try:
                 raw = client.get_ticker_detail_raw(t, window=5)
                 sv_table = raw.get("individual_short_volume_table", {}) if raw else {}
@@ -115,16 +125,45 @@ class MorningBriefGeneratorAPI:
                     if prev_sv <= 1: prev_sv *= 100
                     if curr_sv <= 1: curr_sv *= 100
                     sv_rising = curr_sv > prev_sv + 2
+                if sorted_items and current_price and current_price > 0:
+                    net_shares_5d = sum(
+                        float(r.get("total_volume", 0) or 0) - 2.0 * float(r.get("short_volume", 0) or 0)
+                        for r in sorted_items[-5:]
+                    )
+                    recent_5d_net_dollars = net_shares_5d * current_price
             except Exception:
                 pass
 
+            # Sanitize cumulative share-vs-dollar outliers (e.g. $96.3B on small/midcaps)
+            megacaps = {"SPY", "QQQ", "IWM", "NVDA", "AAPL", "MSFT", "AMZN", "META", "GOOG", "GOOGL", "TSLA", "AMD", "AVGO", "TSM"}
+            if t.upper() not in megacaps and abs(dp_dollars) > 15_000_000_000:
+                if recent_5d_net_dollars is not None:
+                    dp_dollars = recent_5d_net_dollars
+                elif current_price and current_price > 0:
+                    dp_dollars = (dp_dollars / 1_000.0) * current_price
+
+            # DP sign convention (AXLFI/Stockgrid)
+            is_dp_distributing = dp_dollars < 0
+            dp_magnitude_b = abs(dp_dollars) / 1e9
+            dp_magnitude_m = abs(dp_dollars) / 1e6
+
+            # SV divergence gate
+            is_sv_diverging = sv > 55
+
+            def _fmt_dp(mag_b: float, mag_m: float, side: str) -> str:
+                if mag_b >= 0.1:
+                    return f"${mag_b:.1f}B {side}"
+                if mag_m >= 1.0:
+                    return f"${mag_m:.1f}M {side}"
+                return f"${mag_m * 1000:.0f}K {side}"
+
             # Build DP label
-            if is_dp_distributing:
-                dp_label = f"DISTRIBUTION (${dp_magnitude_b:.1f}B net short)"
-            elif dp_dollars > 0:
-                dp_label = f"ACCUMULATION (${dp_magnitude_b:.1f}B net long)"
+            if is_dp_distributing and abs(dp_dollars) >= 100_000:
+                dp_label = f"DISTRIBUTION ({_fmt_dp(dp_magnitude_b, dp_magnitude_m, 'net short')})"
+            elif dp_dollars >= 100_000:
+                dp_label = f"ACCUMULATION ({_fmt_dp(dp_magnitude_b, dp_magnitude_m, 'net long')})"
             else:
-                dp_label = "FLAT ($0B)"
+                dp_label = "FLAT"
 
             entry = {
                 "ticker": t,
@@ -172,32 +211,27 @@ class MorningBriefGeneratorAPI:
             futures = {executor.submit(_enrich_ticker, t): t for t in bull_tickers}
             for future in as_completed(futures, timeout=30):
                 try:
-                    ticker, result = future.result(timeout=5)
-                    enriched_results.append((ticker, result))
+                    item = future.result(timeout=5)
+                    if item is not None:
+                        enriched_results.append(item)
                 except Exception as e:
                     ticker = futures[future]
                     logger.warning(f"Enrichment failed for {ticker}: {e}")
 
-        # Sort results and filter
+        # Sort results and filter — ONLY genuinely actionable/verified tickers in approved
         for ticker, (bucket, entry) in enriched_results:
             if bucket == "blocked":
                 blocked.append(entry)
             else:
-                # FILTER: Never put unenriched NEUTRAL entries in approved
-                # Skip entries with exactly SV=50% AND FLAT ($0B)
-                sv_pct = entry.get("sv_pct", 50)
+                sv_pct = float(entry.get("sv_pct", 50))
                 dp_label = entry.get("dp_label", "")
                 flag = entry.get("flag", "NEUTRAL")
-                
-                is_unenriched = (
-                    abs(sv_pct - 50.0) < 0.1 and  # SV is exactly 50%
-                    "FLAT ($0B)" in dp_label  # No DP data
-                )
-                
-                if is_unenriched and flag == "NEUTRAL":
-                    logger.info(f"Skipping unenriched {ticker}: SV={sv_pct}%, DP={dp_label}")
+                dp_dollars_val = float(entry.get("dp_position_dollars", 0) or 0)
+
+                # Never approve FLAT / unverified NEUTRAL rows without real bullish SV (<48%) or real net long DP
+                if dp_label == "FLAT" or (flag == "NEUTRAL" and not (sv_pct < 48.0 and dp_dollars_val > 100_000)):
                     continue
-                    
+
                 approved.append(entry)
 
         # Limit approved to max 12 tickers (prioritize CLEAN over DP_WARNING over NEUTRAL)

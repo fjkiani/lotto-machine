@@ -48,9 +48,13 @@ export function MacroEdgeStrip() {
   const pCut = fed?.may_p_cut ?? null;
   const pHike = fed?.may_p_hike ?? null;
   
-  // Determine if HIKE or CUT should be displayed based on which is higher
-  const showHike = pHike != null && pCut != null && pHike > pCut;
-  const fedProb = showHike ? pHike : pCut;
+  // Determine if HIKE or CUT should be displayed based on which is higher (values may be 0-100 or 0-1)
+  const normPct = (v: number | null | undefined) =>
+    v == null ? null : v > 1 ? Math.round(v) : Math.round(v * 100);
+  const hikePct = normPct(pHike);
+  const cutPct = normPct(pCut);
+  const showHike = hikePct != null && (cutPct == null || hikePct > cutPct) && hikePct > 0;
+  const fedProbPct = showHike ? hikePct : cutPct;
   const fedAction = showHike ? 'HIKE' : 'cut';
 
   return (
@@ -141,12 +145,12 @@ export function MacroEdgeStrip() {
           {daysAway != null && (
             <span className="text-[10px] font-mono text-zinc-500">({daysAway}d)</span>
           )}
-          {fedProb != null && (
+          {fedProbPct != null && (
             <span
               className="text-[10px] font-mono font-black"
-              style={{ color: showHike ? '#f43f5e' : (fedProb > 50 ? '#10b981' : '#a1a1aa') }}
+              style={{ color: showHike ? '#f43f5e' : (fedProbPct > 50 ? '#10b981' : '#a1a1aa') }}
             >
-              {fedAction} {Math.round(fedProb * 100)}%
+              {fedAction} {fedProbPct}%
             </span>
           )}
         </div>
