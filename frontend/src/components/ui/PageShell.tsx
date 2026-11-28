@@ -3,7 +3,6 @@
  * Every page composes inside this instead of repeating the flex layout.
  */
 import type { ReactNode } from 'react';
-import { Sidebar } from '../layout/Sidebar';
 
 interface PageShellProps {
   children: ReactNode;
@@ -13,8 +12,7 @@ interface PageShellProps {
 export function PageShell({ children, className = '' }: PageShellProps) {
   return (
     <div className="ui-page">
-      <Sidebar />
-      <main className={`ui-page-main ${className}`}>
+      <main className={`ui-page-main w-full ${className}`}>
         {children}
       </main>
     </div>

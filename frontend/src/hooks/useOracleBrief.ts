@@ -11,9 +11,9 @@
 
 import { useState, useEffect, useRef } from 'react';
 import type { MasterBrief } from './useMasterBrief';
+import { API_URL } from '../lib/api';
 
-const API_BASE   = (import.meta as any).env?.VITE_API_URL ?? '/api/v1';
-const ORACLE_URL = `${API_BASE}/oracle/brief`;
+const ORACLE_URL = `${API_URL}/oracle/brief`;
 
 export interface OracleSection {
   summary:    string | null;

@@ -83,11 +83,14 @@ async def get_market_quote(symbol: str):
     """
     Get real-time market quote for a symbol.
     """
+    yf_symbol = "^VIX" if symbol.upper() == "VIX" else ("^GSPC" if symbol.upper() == "SPX" else symbol)
     try:
         try:
             import yfinance as yf
-            ticker = yf.Ticker(symbol)
+            ticker = yf.Ticker(yf_symbol)
             hist = ticker.history(period='1d', interval='1m')
+            if hist.empty:
+                hist = ticker.history(period='5d', interval='15m')
 
             if not hist.empty:
                 latest = hist.iloc[-1]
@@ -116,7 +119,8 @@ async def get_market_quote(symbol: str):
             logger.warning(f"yfinance quote path failed for {symbol}, falling back to Yahoo chart API: {yf_error}")
 
         # Fallback: direct Yahoo chart API (helps when yfinance is rate-limited)
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol.upper()}?interval=1m&range=1d"
+        from urllib.parse import quote as _urlquote
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{_urlquote(yf_symbol.upper())}?interval=1m&range=1d"
         resp = requests.get(url, timeout=8, headers={"User-Agent": "Mozilla/5.0"})
         resp.raise_for_status()
         payload = resp.json()
@@ -151,4 +155,61 @@ async def get_market_quote(symbol: str):
     except Exception as e:
         logger.error(f"Error fetching market quote for {symbol}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Error fetching market quote: {str(e)}")
+
+
+@router.get("/market/{symbol}/candles")
+async def get_candles(
+    symbol: str,
+    period: str = "1d",
+    interval: str = "5m"
+):
+    """
+    Get OHLCV candles for a symbol.
+    
+    Args:
+        symbol: Ticker symbol (e.g., 'SPY', 'QQQ')
+        period: Time period for data (e.g., '1d', '5d', '1mo', '3mo')
+        interval: Candle interval (e.g., '1m', '5m', '15m', '1h', '1d')
+    
+    Returns:
+        OHLCV candle data for charting
+    """
+    try:
+        import yfinance as yf
+        
+        ticker = yf.Ticker(symbol.upper())
+        df = ticker.history(period=period, interval=interval)
+        
+        if df.empty:
+            return {
+                'symbol': symbol.upper(),
+                'period': period,
+                'interval': interval,
+                'candles': [],
+                'error': 'No data available'
+            }
+        
+        candles = []
+        for idx, row in df.iterrows():
+            candles.append({
+                'time': idx.isoformat(),
+                'open': float(row['Open']),
+                'high': float(row['High']),
+                'low': float(row['Low']),
+                'close': float(row['Close']),
+                'volume': int(row['Volume'])
+            })
+        
+        return {
+            'symbol': symbol.upper(),
+            'period': period,
+            'interval': interval,
+            'candles': candles,
+            'count': len(candles),
+            'timestamp': datetime.utcnow().isoformat()
+        }
+    
+    except Exception as e:
+        logger.error(f"Error fetching candles for {symbol}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Error fetching candles: {str(e)}")
 

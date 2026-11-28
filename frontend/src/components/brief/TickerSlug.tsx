@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MiniChart } from './MiniChart';
 import type { TickerData } from './TickerCard';
+import { API_URL } from '../../lib/api';
 
 interface PivotConfluence {
   avg_price: number;
@@ -109,8 +110,6 @@ export function TickerSlug({ ticker, type }: TickerSlugProps) {
     ohlcCandles: [],
     loading: true,
   });
-
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
 
   // Lazy load all enrichment data on mount (slug is only rendered when expanded)
   useEffect(() => {

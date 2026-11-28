@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bot, ChevronDown, ChevronRight, Zap } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { API_URL } from '../../lib/api';
 
 interface ZOStrategy {
   name: string;
@@ -23,8 +24,7 @@ interface KillChainOraclePanelProps {
   loading?: boolean;
 }
 
-const KC_API_BASE = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000/api/v1';
-const KC_ANALYZE_URL = `${KC_API_BASE}/oracle/analyze`;
+const KC_ANALYZE_URL = `${API_URL}/oracle/analyze`;
 
 export function KillChainOraclePanel({ snapshot, loading: parentLoading }: KillChainOraclePanelProps) {
   const [data, setData] = useState<ZOPayload | null>(null);

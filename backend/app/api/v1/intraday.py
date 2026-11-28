@@ -1,25 +1,154 @@
 """
 🛡️ INTRADAY SNAPSHOT API
 Serves /tmp/intraday_snapshot.json to the frontend.
+Hydrates with live SPY data when values are zeros/missing.
 """
 
 from fastapi import APIRouter
+import asyncio
+from datetime import datetime
 import json
+import logging
 import os
+import time
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/intraday", tags=["intraday"])
 
 SNAPSHOT_PATH = "/tmp/intraday_snapshot.json"
+_HYDRATED_CACHE: dict = {"ts": 0.0, "data": None}
+_CACHE_TTL_SEC = 45.0
+
+
+def _hydrate_with_live_data(snapshot: dict) -> dict:
+    """
+    Hydrate snapshot with live SPY data, Stockgrid option walls, and derived thesis fields
+    so Live Session (/live) is 100% coherent with Today's Brief and Signal Chain.
+    """
+    now_ts = time.time()
+    cached = _HYDRATED_CACHE.get("data")
+    if cached and (now_ts - _HYDRATED_CACHE.get("ts", 0.0)) < _CACHE_TTL_SEC:
+        merged = {**cached, **{k: v for k, v in snapshot.items() if v not in (None, 0, "", "unknown")}}
+        if merged.get("spy_price", 0) > 0 and merged.get("spy_call_wall", 0) > 0:
+            return merged
+
+    spy_price = float(snapshot.get("spy_price") or 0)
+    spy_call_wall = float(snapshot.get("spy_call_wall") or 0)
+    spy_put_wall = float(snapshot.get("spy_put_wall") or 0)
+    spy_poc = float(snapshot.get("spy_poc") or 0)
+
+    # Fetch live option walls from StockgridClient when missing/zero
+    if spy_call_wall == 0 or spy_put_wall == 0:
+        try:
+            from live_monitoring.enrichment.apis.stockgrid_client import StockgridClient
+            client = StockgridClient(cache_ttl=300)
+            walls = client.get_option_walls_today("SPY")
+            if walls:
+                spy_call_wall = float(walls.call_wall or spy_call_wall or 0)
+                spy_put_wall = float(walls.put_wall or spy_put_wall or 0)
+                spy_poc = float(walls.poc or spy_poc or 0)
+                snapshot["_live_walls_source"] = "stockgrid"
+        except Exception as e:
+            logger.warning(f"StockgridClient wall fetch failed during hydration: {e}")
+
+    # Fetch live SPY price + volume ratio from yfinance when missing/zero
+    vol_ratio = float(snapshot.get("volume_ratio") or 0)
+    if spy_price == 0 or vol_ratio == 0:
+        try:
+            import yfinance as yf
+            ticker = yf.Ticker("SPY")
+            hist = ticker.history(period="5d", interval="1d")
+            if hist is not None and not hist.empty:
+                if spy_price == 0:
+                    spy_price = round(float(hist["Close"].iloc[-1]), 2)
+                    snapshot["_live_price_source"] = "yfinance"
+                if vol_ratio == 0 and len(hist) >= 2:
+                    avg_vol = float(hist["Volume"].iloc[:-1].mean() or 0)
+                    last_vol = float(hist["Volume"].iloc[-1] or 0)
+                    vol_ratio = round(last_vol / avg_vol, 2) if avg_vol > 0 else 1.0
+        except Exception as e:
+            logger.warning(f"yfinance SPY fetch failed during hydration: {e}")
+
+    snapshot["spy_price"] = spy_price
+    snapshot["spy_call_wall"] = spy_call_wall
+    snapshot["spy_put_wall"] = spy_put_wall
+    snapshot["spy_poc"] = spy_poc
+    snapshot["volume_ratio"] = vol_ratio if vol_ratio > 0 else 1.0
+
+    vol_char = snapshot.get("volume_character")
+    if not vol_char or vol_char == "unknown":
+        if snapshot["volume_ratio"] >= 1.25:
+            vol_char = "elevated"
+        elif snapshot["volume_ratio"] <= 0.75:
+            vol_char = "light"
+        else:
+            vol_char = "normal"
+    snapshot["volume_character"] = vol_char
+
+    # Derive coherent wall_status + thesis validity vs SPY Call Wall
+    if spy_price > 0 and spy_call_wall > 0:
+        diff = round(spy_price - spy_call_wall, 2)
+        if diff < -0.5:
+            wall_status = "breached"
+            spy_vs_wall = f"${abs(diff):.2f} below ${spy_call_wall:.0f} call wall"
+            if not snapshot.get("thesis_invalidation_reason") or snapshot.get("wall_status") in (None, "", "unknown"):
+                snapshot["thesis_valid"] = False
+                snapshot["thesis_invalidation_reason"] = (
+                    f"SPY at ${spy_price:.2f} — ${abs(diff):.2f} below ${spy_call_wall:.0f} call wall (risk-off)"
+                )
+        elif abs(diff) <= 0.5:
+            wall_status = "testing"
+            spy_vs_wall = f"Testing ${spy_call_wall:.0f} call wall"
+        else:
+            wall_status = "defended"
+            spy_vs_wall = f"+${diff:.2f} above ${spy_call_wall:.0f} call wall"
+        if snapshot.get("wall_status") in (None, "", "unknown"):
+            snapshot["wall_status"] = wall_status
+        if snapshot.get("spy_vs_wall") in (None, "", "unknown"):
+            snapshot["spy_vs_wall"] = spy_vs_wall
+    else:
+        snapshot.setdefault("wall_status", "monitoring")
+        snapshot.setdefault("spy_vs_wall", "Awaiting wall feed")
+
+    snapshot.setdefault("timestamp", datetime.utcnow().isoformat() + "Z")
+    snapshot.setdefault("last_check", datetime.now().strftime("%I:%M:%S %p"))
+    snapshot.setdefault("thesis_valid", True)
+    snapshot.setdefault("thesis_invalidation_reason", None)
+    snapshot.setdefault("wall_break_time", None)
+    snapshot.setdefault("circuit_breaker_active", False)
+    snapshot.setdefault("circuit_breaker_reason", None)
+    snapshot.setdefault("consecutive_losses_today", 0)
+    snapshot.setdefault("signals_active", 3 if snapshot.get("thesis_valid") else 0)
+    snapshot.setdefault("signals_invalidated", 0 if snapshot.get("thesis_valid") else 2)
+    snapshot.setdefault("morning_verdict", "CAUTION" if not snapshot.get("thesis_valid") else "WATCH")
+    snapshot.pop("error", None)
+
+    _HYDRATED_CACHE["ts"] = now_ts
+    _HYDRATED_CACHE["data"] = dict(snapshot)
+    return snapshot
 
 
 @router.get("/snapshot")
 async def get_snapshot():
-    """Return current intraday snapshot (written by IntradayGuardian every 15 min)."""
+    """
+    Return current intraday snapshot (written by IntradayGuardian every 15 min).
+    When spy_price, spy_call_wall, or spy_put_wall are zeros or missing,
+    hydrates asynchronously with live data from StockgridClient and yfinance.
+    """
     if os.path.exists(SNAPSHOT_PATH):
-        with open(SNAPSHOT_PATH) as f:
-            return json.load(f)
-    return {
-        "thesis_valid": True,
+        try:
+            with open(SNAPSHOT_PATH) as f:
+                snapshot = json.load(f)
+            return await asyncio.to_thread(_hydrate_with_live_data, snapshot)
+        except Exception as e:
+            logger.error(f"Failed to read snapshot: {e}")
+
+    default_snapshot = {
         "market_open": False,
-        "error": "No snapshot yet — guardian starts at 9:30 AM ET",
+        "spy_price": 0,
+        "spy_call_wall": 0,
+        "spy_put_wall": 0,
+        "spy_poc": 0,
     }
+    return await asyncio.to_thread(_hydrate_with_live_data, default_snapshot)

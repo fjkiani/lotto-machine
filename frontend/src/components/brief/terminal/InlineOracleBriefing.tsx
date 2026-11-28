@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { RefreshCw, Brain } from 'lucide-react';
 import type { MasterBrief } from '../../../hooks/useMasterBrief';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+import { API_URL } from '../../../lib/api';
 
 export function InlineOracleBriefing({ slug, title, briefData }: {
   slug: string; title: string; briefData: MasterBrief | null;

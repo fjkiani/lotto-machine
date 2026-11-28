@@ -125,10 +125,32 @@ async def kill_chain_monitor():
         layer_3 = kc.get("layer_3", {})
         position = kc.get("position", {})
 
+        # Get spy_price from multiple sources with fallback chain
+        spy_price = kc.get("layer_4", {}).get("value", 0) or position.get("entry_price", 0)
+        if spy_price == 0:
+            # Fallback: try layer_2 (GEX has spot_price in signal data)
+            layer_2_data = kc.get("layer_2", {})
+            if layer_2_data.get("raw_value"):
+                # layer_2 has spot in the signals
+                for sig in kc.get("signals", []):
+                    if sig.get("source") == "GEX" and sig.get("data", {}).get("spot"):
+                        spy_price = sig["data"]["spot"]
+                        break
+        if spy_price == 0:
+            # Fallback: fetch live from yfinance
+            try:
+                import yfinance as yf
+                ticker = yf.Ticker("SPY")
+                hist = ticker.history(period="1d", interval="1m")
+                if hist is not None and not hist.empty:
+                    spy_price = round(float(hist["Close"].iloc[-1]), 2)
+            except Exception as e:
+                logging.getLogger(__name__).warning(f"yfinance fallback failed: {e}")
+
         current_state = {
             "timestamp": kc.get("timestamp", ""),
             "type": "CHECK",
-            "spy_price": kc.get("layer_4", {}).get("value", 0) or position.get("entry_price", 0),
+            "spy_price": spy_price,
             # Real layer values
             "cot_specs_net": layer_1.get("value", 0),
             "layer_1_triggered": layer_1.get("triggered", False),

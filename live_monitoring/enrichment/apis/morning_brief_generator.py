@@ -11,12 +11,15 @@ Output: morning_brief.json in /tmp/morning_briefs/YYYY-MM-DD.json
 import json
 import logging
 import os
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, date
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Tuple, Optional
 
 logger = logging.getLogger(__name__)
 
 BRIEF_DIR = "/tmp/morning_briefs"
+CACHE_TTL_SECONDS = 300  # 5-minute cache TTL
 
 
 class MorningBriefGeneratorAPI:
@@ -25,13 +28,28 @@ class MorningBriefGeneratorAPI:
     def __init__(self):
         os.makedirs(BRIEF_DIR, exist_ok=True)
 
+    def _is_cache_valid(self, brief_path: str) -> bool:
+        """Check if cached brief is within TTL (5 minutes)."""
+        if not os.path.exists(brief_path):
+            return False
+        try:
+            mtime = os.path.getmtime(brief_path)
+            age = time.time() - mtime
+            if age < CACHE_TTL_SECONDS:
+                logger.info(f"📋 Morning brief cache hit ({age:.0f}s old)")
+                return True
+            logger.info(f"📋 Morning brief cache expired ({age:.0f}s old > {CACHE_TTL_SECONDS}s TTL)")
+        except Exception as e:
+            logger.warning(f"Cache check failed: {e}")
+        return False
+
     def generate(self, force: bool = False) -> Dict[str, Any]:
         """Generate today's brief. Returns the brief dict and writes to disk."""
         today = date.today().isoformat()
         brief_path = os.path.join(BRIEF_DIR, f"{today}.json")
 
-        # If already generated today and not forcing, return cached
-        if not force and os.path.exists(brief_path):
+        # If cache is valid and not forcing, return cached
+        if not force and self._is_cache_valid(brief_path):
             with open(brief_path) as f:
                 return json.load(f)
 
@@ -40,32 +58,62 @@ class MorningBriefGeneratorAPI:
         engine = SignalIntelEngine()
         intel = engine.generate_report()
 
-        # ── Stage 2: Get DP divergence for bull tickers ──────────────
+        # ── Stage 2: Get DP divergence for bull tickers (CONCURRENT) ──
         from live_monitoring.enrichment.apis.stockgrid_client import StockgridClient
         client = StockgridClient(cache_ttl=120)
 
-        bull_tickers = intel.get("bull_signals", {}).get("tickers", [])
+        bull_tickers = intel.get("bull_signals", {}).get("tickers", [])[:25]  # Top 25 max
         ticker_intel = intel.get("bull_signals", {}).get("intel", {})
 
         approved = []
         blocked = []
 
-        for t in bull_tickers:
-            info = ticker_intel.get(t, {})
-            sv = info.get("sv_pct", 50)
-            dp_dollars = info.get("dp_position_dollars", 0)
+        def _enrich_ticker(t: str) -> Optional[Tuple[str, Tuple[str, Dict[str, Any]]]]:
+            """Enrich a single ticker with live DP data. Thread-safe."""
+            info = dict(ticker_intel.get(t, {}) or {})
+            if not info:
+                try:
+                    dp_live = client.get_ticker_latest(t)
+                    if dp_live:
+                        sv_live = float(dp_live.short_volume_pct)
+                        info = {
+                            "sv_pct": round(sv_live, 1),
+                            "dp_position_dollars": float(dp_live.dp_position_dollars),
+                            "bias": (
+                                "HEAVY_SHORT_VOL" if sv_live > 55
+                                else "ELEVATED" if sv_live > 50
+                                else "NEUTRAL" if sv_live > 45
+                                else "LOW_SHORT_VOL_BULLISH"
+                            ),
+                        }
+                except Exception:
+                    pass
+
+            if not info:
+                return None
+
+            sv = float(info.get("sv_pct", 50))
+            dp_dollars = float(info.get("dp_position_dollars", 0))
             bias = info.get("bias", "UNKNOWN")
 
-            # ── DP sign convention (AXLFI/Stockgrid) ──────────────────
-            # Negative dp_position_dollars = net SHORT dark pool position = DISTRIBUTION
-            # Positive dp_position_dollars = net LONG dark pool position = ACCUMULATION
-            is_dp_distributing = dp_dollars < 0  # negative DP = institutions selling
-            dp_magnitude_b = abs(dp_dollars) / 1e9  # magnitude in billions
+            # Fetch current price for penny-stock gating + share-to-dollar scaling validation
+            current_price = None
+            try:
+                import yfinance as yf
+                ticker_obj = yf.Ticker(t)
+                hist = ticker_obj.history(period="5d")
+                if len(hist) > 0:
+                    current_price = float(hist["Close"].iloc[-1])
+            except Exception:
+                pass
 
-            # SV divergence gate: high SV% = heavy short volume
-            is_sv_diverging = sv > 55
+            # Exclude sub-$2 penny/microcap reverse-split artifacts from institutional brief
+            if current_price is not None and current_price < 2.0:
+                return None
 
-            # Also check SV trend if available
+            # Check SV trend + compute realistic 5d net dollar flow when cumulative share series is inflated
+            sv_rising = False
+            recent_5d_net_dollars = None
             try:
                 raw = client.get_ticker_detail_raw(t, window=5)
                 sv_table = raw.get("individual_short_volume_table", {}) if raw else {}
@@ -77,18 +125,45 @@ class MorningBriefGeneratorAPI:
                     if prev_sv <= 1: prev_sv *= 100
                     if curr_sv <= 1: curr_sv *= 100
                     sv_rising = curr_sv > prev_sv + 2
-                else:
-                    sv_rising = False
+                if sorted_items and current_price and current_price > 0:
+                    net_shares_5d = sum(
+                        float(r.get("total_volume", 0) or 0) - 2.0 * float(r.get("short_volume", 0) or 0)
+                        for r in sorted_items[-5:]
+                    )
+                    recent_5d_net_dollars = net_shares_5d * current_price
             except Exception:
-                sv_rising = False
+                pass
 
-            # Human-readable DP label — never show raw negative numbers to traders
-            if is_dp_distributing:
-                dp_label = f"DISTRIBUTION (${dp_magnitude_b:.1f}B net short)"
-            elif dp_dollars > 0:
-                dp_label = f"ACCUMULATION (${dp_magnitude_b:.1f}B net long)"
+            # Sanitize cumulative share-vs-dollar outliers (e.g. $96.3B on small/midcaps)
+            megacaps = {"SPY", "QQQ", "IWM", "NVDA", "AAPL", "MSFT", "AMZN", "META", "GOOG", "GOOGL", "TSLA", "AMD", "AVGO", "TSM"}
+            if t.upper() not in megacaps and abs(dp_dollars) > 15_000_000_000:
+                if recent_5d_net_dollars is not None:
+                    dp_dollars = recent_5d_net_dollars
+                elif current_price and current_price > 0:
+                    dp_dollars = (dp_dollars / 1_000.0) * current_price
+
+            # DP sign convention (AXLFI/Stockgrid)
+            is_dp_distributing = dp_dollars < 0
+            dp_magnitude_b = abs(dp_dollars) / 1e9
+            dp_magnitude_m = abs(dp_dollars) / 1e6
+
+            # SV divergence gate
+            is_sv_diverging = sv > 55
+
+            def _fmt_dp(mag_b: float, mag_m: float, side: str) -> str:
+                if mag_b >= 0.1:
+                    return f"${mag_b:.1f}B {side}"
+                if mag_m >= 1.0:
+                    return f"${mag_m:.1f}M {side}"
+                return f"${mag_m * 1000:.0f}K {side}"
+
+            # Build DP label
+            if is_dp_distributing and abs(dp_dollars) >= 100_000:
+                dp_label = f"DISTRIBUTION ({_fmt_dp(dp_magnitude_b, dp_magnitude_m, 'net short')})"
+            elif dp_dollars >= 100_000:
+                dp_label = f"ACCUMULATION ({_fmt_dp(dp_magnitude_b, dp_magnitude_m, 'net long')})"
             else:
-                dp_label = "FLAT ($0B)"
+                dp_label = "FLAT"
 
             entry = {
                 "ticker": t,
@@ -97,12 +172,10 @@ class MorningBriefGeneratorAPI:
                 "dp_position_dollars": dp_dollars,
                 "dp_label": dp_label,
                 "dp_distributing": is_dp_distributing,
+                "current_price": current_price,
             }
 
-            # Gate decision logic:
-            # Block 1: SV% > 55 (heavy short volume)
-            # Block 2: Large negative DP (> $5B distribution)
-            # Either condition alone is enough to flag
+            # Gate decision logic
             reasons = []
             should_block = False
 
@@ -116,22 +189,61 @@ class MorningBriefGeneratorAPI:
                 should_block = True
 
             if should_block:
-                entry["reason"] = " + ".join(reasons) if reasons else f"Flagged"
+                entry["reason"] = " + ".join(reasons) if reasons else "Flagged"
                 entry["flag"] = "DP_DIVERGING"
-                blocked.append(entry)
+                return t, ("blocked", entry)
             elif is_dp_distributing and dp_magnitude_b > 1:
-                # Moderate distribution — warn but don't block
                 entry["reason"] = f"SV {sv:.1f}% OK but {dp_label} — verify before entry"
                 entry["flag"] = "DP_WARNING"
-                approved.append(entry)
+                return t, ("approved", entry)
             elif bias in ("LOW_SHORT_VOL_BULLISH",):
                 entry["reason"] = f"SV {sv:.1f}% (bullish flow), {dp_label}"
                 entry["flag"] = "CLEAN"
-                approved.append(entry)
+                return t, ("approved", entry)
             else:
                 entry["reason"] = f"SV {sv:.1f}% (neutral), {dp_label}"
                 entry["flag"] = "NEUTRAL"
+                return t, ("approved", entry)
+
+        # Enrich tickers CONCURRENTLY (max 8 workers)
+        enriched_results = []
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            futures = {executor.submit(_enrich_ticker, t): t for t in bull_tickers}
+            for future in as_completed(futures, timeout=30):
+                try:
+                    item = future.result(timeout=5)
+                    if item is not None:
+                        enriched_results.append(item)
+                except Exception as e:
+                    ticker = futures[future]
+                    logger.warning(f"Enrichment failed for {ticker}: {e}")
+
+        # Sort results and filter — ONLY genuinely actionable/verified tickers in approved
+        for ticker, (bucket, entry) in enriched_results:
+            if bucket == "blocked":
+                blocked.append(entry)
+            else:
+                sv_pct = float(entry.get("sv_pct", 50))
+                dp_label = entry.get("dp_label", "")
+                flag = entry.get("flag", "NEUTRAL")
+                dp_dollars_val = float(entry.get("dp_position_dollars", 0) or 0)
+
+                # Never approve FLAT / unverified NEUTRAL rows without real bullish SV (<48%) or real net long DP
+                if dp_label == "FLAT" or (flag == "NEUTRAL" and not (sv_pct < 48.0 and dp_dollars_val > 100_000)):
+                    continue
+
                 approved.append(entry)
+
+        # Limit approved to max 12 tickers (prioritize CLEAN over DP_WARNING over NEUTRAL)
+        def sort_key(e):
+            flag = e.get("flag", "NEUTRAL")
+            if flag == "CLEAN":
+                return 0
+            elif flag == "DP_WARNING":
+                return 1
+            return 2
+        
+        approved = sorted(approved, key=sort_key)[:12]
 
         # ── Stage 3: Build brief ─────────────────────────────────────
         spy_wall = intel.get("spy_vs_wall", {})

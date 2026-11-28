@@ -2,6 +2,7 @@
 GEX Calculator — Gamma Exposure Intelligence from CBOE Options
 
 Source: CBOE free delayed options API (no auth, no key)
+Fallback: Yahoo Finance via yfinance when CBOE returns 403
 Data:   Full options chains with pre-calculated greeks (delta, gamma, vega, theta, rho)
 Tickers: SPX, SPY, QQQ, NDX, RUT, and any CBOE-listed equity
 Freshness: ~15 min delay (free tier)
@@ -133,8 +134,8 @@ class GEXCalculator:
             spot, options, ts = self._fetch_options_chain(ticker)
             
             if not options or spot == 0:
-                logger.warning(f"⚠️ No options data for {ticker}")
-                return GEXResult(ticker=ticker)
+                logger.warning(f"⚠️ No options data for {ticker} from CBOE, trying yfinance fallback")
+                return self._compute_gex_yfinance_fallback(ticker, range_pct, cache_key)
             
             # Parse options and compute GEX
             strike_min = spot * (1 - range_pct / 100)
@@ -242,8 +243,78 @@ class GEXCalculator:
                         f"spot=${spot:,.2f}, walls={len(gamma_walls)}")
             return result
             
-        except Exception as e:
+        except requests.exceptions.HTTPError as e:
+            if e.response is not None and e.response.status_code == 403:
+                logger.warning(f"⚠️ CBOE returned 403 for {ticker}, using yfinance fallback")
+                return self._compute_gex_yfinance_fallback(ticker, range_pct, cache_key)
             logger.error(f"❌ GEX calculation error for {ticker}: {e}")
+            return self._cache.get(cache_key, GEXResult(ticker=ticker))
+        except Exception as e:
+            if "403" in str(e):
+                logger.warning(f"⚠️ CBOE access denied for {ticker}, using yfinance fallback")
+                return self._compute_gex_yfinance_fallback(ticker, range_pct, cache_key)
+            logger.error(f"❌ GEX calculation error for {ticker}: {e}")
+            return self._cache.get(cache_key, GEXResult(ticker=ticker))
+    
+    def _compute_gex_yfinance_fallback(self, ticker: str, range_pct: float, cache_key: str) -> GEXResult:
+        """Compute GEX using yfinance when CBOE is unavailable."""
+        try:
+            from live_monitoring.enrichment.apis.yf_options_fallback import get_yf_options_client
+            
+            yf_client = get_yf_options_client()
+            yf_result = yf_client.compute_gex(ticker, range_pct)
+            
+            if yf_result.get('error'):
+                logger.error(f"❌ YF fallback also failed for {ticker}: {yf_result['error']}")
+                return self._cache.get(cache_key, GEXResult(ticker=ticker))
+            
+            gamma_walls = [
+                GammaWall(
+                    strike=w['strike'],
+                    gex=w['gex'],
+                    open_interest=w.get('open_interest', 0),
+                    signal=w.get('signal', 'SUPPORT')
+                )
+                for w in yf_result.get('gamma_walls', [])
+            ]
+            
+            negative_zones = [
+                GammaWall(
+                    strike=z['strike'],
+                    gex=z['gex'],
+                    open_interest=z.get('open_interest', 0),
+                    signal=z.get('signal', 'RESISTANCE')
+                )
+                for z in yf_result.get('negative_zones', [])
+            ]
+            
+            result = GEXResult(
+                ticker=ticker,
+                spot_price=yf_result['spot_price'],
+                total_gex=yf_result['total_gex'],
+                gamma_regime=yf_result['gamma_regime'],
+                gamma_flip=yf_result.get('gamma_flip'),
+                max_pain=yf_result['max_pain'],
+                gamma_walls=gamma_walls,
+                negative_zones=negative_zones,
+                total_contracts=yf_result['total_contracts'],
+                total_calls=yf_result['total_calls'],
+                total_puts=yf_result['total_puts'],
+                timestamp=yf_result.get('timestamp', ''),
+                source='yfinance_fallback'
+            )
+            
+            self._cache[cache_key] = result
+            self._cache_ts[cache_key] = time.time()
+            logger.info(f"✅ {ticker} GEX (YF fallback): {result.gamma_regime} ({result.total_gex:,.0f}), "
+                        f"spot=${result.spot_price:,.2f}, walls={len(gamma_walls)}")
+            return result
+            
+        except ImportError as e:
+            logger.error(f"❌ Cannot import yf_options_fallback: {e}")
+            return self._cache.get(cache_key, GEXResult(ticker=ticker))
+        except Exception as e:
+            logger.error(f"❌ YF fallback error for {ticker}: {e}")
             return self._cache.get(cache_key, GEXResult(ticker=ticker))
 
     # ── Narrative ────────────────────────────────────────────────────────

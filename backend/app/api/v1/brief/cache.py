@@ -11,7 +11,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-BRIEF_CACHE_TTL = 120  # 2-minute TTL
+BRIEF_CACHE_TTL = 60  # 60-second TTL for faster response
 
 _brief_cache:      dict | None = None
 _brief_cache_time: float | None = None

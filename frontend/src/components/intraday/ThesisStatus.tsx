@@ -30,28 +30,30 @@ export function ThesisStatus({ snapshot, loading }: Props) {
     );
   }
 
-  // Market closed
+  // Market closed — still surface wall breach / thesis status from last close
   if (!snapshot.market_open) {
+    const isInvalid = snapshot.thesis_valid === false;
     return (
       <div style={{
         padding: '1.25rem 1.5rem',
-        background: 'rgba(100, 116, 139, 0.12)',
-        border: '1px solid rgba(100, 116, 139, 0.2)',
+        background: isInvalid ? 'rgba(239, 68, 68, 0.10)' : 'rgba(100, 116, 139, 0.12)',
+        border: isInvalid ? '1px solid rgba(239, 68, 68, 0.35)' : '1px solid rgba(100, 116, 139, 0.2)',
         borderRadius: '0.75rem',
       }}>
         <div style={{
           fontSize: '1.125rem',
           fontWeight: 600,
-          color: 'rgba(148, 163, 184, 0.9)',
+          color: isInvalid ? '#fca5a5' : 'rgba(148, 163, 184, 0.9)',
           marginBottom: '0.25rem',
         }}>
-          🌙 Market Closed — showing last session data
+          {isInvalid
+            ? `⛔ WALL BREACHED AT CLOSE — ${snapshot.thesis_invalidation_reason || 'SPY below Call Wall'}`
+            : '🌙 Market Closed — showing last session data'}
         </div>
-        {snapshot.last_check && (
-          <div style={{ fontSize: '0.8rem', color: 'rgba(148, 163, 184, 0.5)' }}>
-            Last check: {snapshot.last_check}
-          </div>
-        )}
+        <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap', fontSize: '0.8rem', color: 'rgba(148, 163, 184, 0.65)', marginTop: '0.35rem' }}>
+          {snapshot.spy_vs_wall && <span>Status: <strong>{(snapshot.wall_status || 'monitoring').toUpperCase()}</strong> ({snapshot.spy_vs_wall})</span>}
+          {snapshot.last_check && <span>Last check: {snapshot.last_check}</span>}
+        </div>
       </div>
     );
   }

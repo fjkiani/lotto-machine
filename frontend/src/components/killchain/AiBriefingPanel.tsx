@@ -3,14 +3,14 @@ import { motion } from 'framer-motion';
 import { X, Crosshair, ShieldAlert, MessageSquareCode, Zap } from 'lucide-react';
 import type { AiBriefingItem } from './types';
 import { useOracle } from '../../hooks/useOracle';
+import { API_URL } from '../../lib/api';
 
 interface Props {
   item: AiBriefingItem;
   onClose: () => void;
 }
 
-const KC_API_BASE = (import.meta as any).env?.VITE_API_URL || '/api/v1';
-const KC_ANALYZE_URL = `${KC_API_BASE}/oracle/analyze`;
+const KC_ANALYZE_URL = `${API_URL}/oracle/analyze`;
 
 type OracleMode = 'unified' | 'kc-snapshot' | 'error';
 

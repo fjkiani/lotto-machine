@@ -9,8 +9,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+import { API_URL } from '../../lib/api';
 
 interface SqueezeCtx {
   has_signal: boolean;
@@ -56,7 +55,7 @@ export const SqueezeContext: React.FC = () => {
     let active = true;
     const load = async () => {
       try {
-        const res = await fetch(`${API_BASE}/brief/master`);
+        const res = await fetch(`${API_URL}/brief/master`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (active) {

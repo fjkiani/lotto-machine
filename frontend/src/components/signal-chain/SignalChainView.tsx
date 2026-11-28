@@ -26,8 +26,9 @@ import { PillarCardGex }      from '../widgets/kill-shots/PillarCardGex';
 import { PillarCardBrain }    from '../widgets/kill-shots/PillarCardBrain';
 import { PillarCardFedDp }    from '../widgets/kill-shots/PillarCardFedDp';
 import { PillarCardCombined } from './PillarCardCombined';
+import { API_URL, API_BASE } from '../../lib/api';
 
-const API = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1').replace('/api/v1', '');
+const API = API_BASE;
 
 // ── Verdict colour map ────────────────────────────────────────────────────────
 const VC: Record<string, { fg: string; bg: string; border: string }> = {
