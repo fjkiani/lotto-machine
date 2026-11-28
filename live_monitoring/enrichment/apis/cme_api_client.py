@@ -1,5 +1,5 @@
 """
-CME Group API Client
+CME Group API Client — FedWatch Realtime REST API Integration
 
 Uses CME Group OAuth2 Client Credentials flow for authentication.
 
@@ -11,6 +11,11 @@ Authentication (OAuth2):
 The client acquires a Bearer token via Basic Auth at the OAuth endpoint,
 then uses that token for subsequent API calls.
 
+CME FedWatch API Endpoints:
+- GET /forecasts/latest   → Current rate probabilities for next meeting
+- GET /meetings/future    → Future FOMC meeting schedule
+- GET /meetings/history   → Historical rate decisions
+
 CME API Documentation:
 - https://www.cmegroup.com/confluence/display/EPICSANDBOX/CME+Data+Mine+API
 """
@@ -20,8 +25,10 @@ import json
 import os
 import base64
 import time
-from typing import Optional, Dict, Any
+import re
+from typing import Optional, Dict, Any, List
 from datetime import datetime
+from dataclasses import dataclass, field, asdict
 
 try:
     from live_monitoring.enrichment.apis._http import get_session
@@ -33,9 +40,69 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
+@dataclass
+class FedWatchData:
+    """
+    FedWatch probability data contract.
+    
+    Fields:
+        meeting_date: Next FOMC meeting date (YYYY-MM-DD)
+        current_rate_range: Current target rate range (e.g., "5.25-5.50")
+        current_rate_low: Lower bound of current range (e.g., 5.25)
+        current_rate_high: Upper bound of current range (e.g., 5.50)
+        p_cut_50: Probability of 50bp cut (0-100)
+        p_cut_25: Probability of 25bp cut (0-100)
+        p_hold: Probability of no change (0-100)
+        p_hike_25: Probability of 25bp hike (0-100)
+        p_hike_50: Probability of 50bp hike (0-100)
+        total_cuts_priced: Total cuts priced by year-end (in bps)
+        source: Data source identifier
+        timestamp: ISO timestamp of data fetch
+    """
+    meeting_date: str = ""
+    meeting_label: str = ""
+    current_rate_range: str = ""
+    current_rate_low: float = 0.0
+    current_rate_high: float = 0.0
+    p_cut_50: float = 0.0
+    p_cut_25: float = 0.0
+    p_hold: float = 0.0
+    p_hike_25: float = 0.0
+    p_hike_50: float = 0.0
+    total_cuts_priced: float = 0.0
+    source: str = "cme_realtime"
+    timestamp: str = ""
+    raw_response: Dict[str, Any] = field(default_factory=dict)
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+    
+    @property
+    def dominant_probability(self) -> str:
+        """Return the most likely scenario."""
+        probs = {
+            "cut_50": self.p_cut_50,
+            "cut_25": self.p_cut_25,
+            "hold": self.p_hold,
+            "hike_25": self.p_hike_25,
+            "hike_50": self.p_hike_50,
+        }
+        return max(probs, key=probs.get)
+    
+    @property
+    def cut_probability(self) -> float:
+        """Combined probability of any cut."""
+        return self.p_cut_25 + self.p_cut_50
+    
+    @property
+    def hike_probability(self) -> float:
+        """Combined probability of any hike."""
+        return self.p_hike_25 + self.p_hike_50
+
+
 class CMEAPIClient:
     """
-    CME Group API Client for FedWatch data.
+    CME Group API Client for FedWatch Realtime REST API.
     
     Uses OAuth2 Client Credentials flow:
     1. POST to CME_AUTH_URL with Basic Auth (api_id:password)
@@ -43,12 +110,20 @@ class CMEAPIClient:
     3. Use Bearer token for subsequent API calls
     
     Token auto-refresh when expired.
+    
+    CME FedWatch Realtime API Endpoints:
+    - GET /forecasts/latest   → Current rate probabilities
+    - GET /meetings/future    → Upcoming FOMC meetings
+    - GET /meetings/history   → Historical rate decisions
     """
     
     # CME API base URLs
     BASE_URL = "https://www.cmegroup.com"
     FEDWATCH_ENDPOINT = f"{BASE_URL}/CmeWS/mvc/FedWatchTool/FedWatch"
     FEDWATCH_PROBABILITIES = f"{BASE_URL}/CmeWS/mvc/FedWatchTool/FedWatch/probabilities"
+    
+    # CME FedWatch Realtime REST API base URL (from environment or default)
+    FEDWATCH_API_BASE = os.getenv("CME_FEDWATCH_BASE_URL", "https://api.cmegroup.com/fedwatch/v1")
     
     def __init__(
         self,
@@ -380,3 +455,220 @@ class CMEAPIClient:
         )
         
         return cut_prob if cut_prob > 0 else None
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # CME FedWatch Realtime REST API Endpoints
+    # ══════════════════════════════════════════════════════════════════════════
+
+    def _parse_rate_range(self, rate_str: str) -> tuple:
+        """
+        Parse CME rate range string (e.g., "375-400") to decimal (3.75, 4.00).
+        
+        Args:
+            rate_str: Rate string like "375-400" or "5.25-5.50"
+            
+        Returns:
+            Tuple of (low, high) as floats
+        """
+        if not rate_str:
+            return (0.0, 0.0)
+        
+        try:
+            # Handle different formats: "375-400" or "5.25-5.50"
+            parts = rate_str.replace(" ", "").split("-")
+            if len(parts) != 2:
+                return (0.0, 0.0)
+            
+            low_str, high_str = parts
+            
+            # If values are integers > 100, they're in basis points format (375 = 3.75%)
+            low = float(low_str)
+            high = float(high_str)
+            
+            if low > 100:
+                low = low / 100.0
+            if high > 100:
+                high = high / 100.0
+                
+            return (round(low, 4), round(high, 4))
+        except Exception as e:
+            logger.warning(f"Failed to parse rate range '{rate_str}': {e}")
+            return (0.0, 0.0)
+
+    def get_forecasts_latest(self) -> Optional[Dict[str, Any]]:
+        """
+        GET /forecasts/latest — Current rate probabilities for next FOMC meeting.
+        
+        CME FedWatch Realtime REST API endpoint.
+        
+        Returns:
+            Dict with probability data or None if failed.
+        """
+        url = f"{self.FEDWATCH_API_BASE}/forecasts/latest"
+        headers = self._oauth_headers()
+        
+        try:
+            r = get_session().get(url, headers=headers, timeout=12)
+            
+            if r.status_code == 200:
+                data = r.json()
+                logger.info("✅ CME FedWatch /forecasts/latest fetched")
+                return data
+            elif r.status_code == 401:
+                logger.warning("CME FedWatch API: 401 Unauthorized — check CME_API_ID/CME_API_PASSWORD")
+                return None
+            elif r.status_code == 403:
+                logger.warning("CME FedWatch API: 403 Forbidden — check API subscription")
+                return None
+            else:
+                logger.warning(f"CME /forecasts/latest: HTTP {r.status_code}")
+                return None
+        except Exception as exc:
+            logger.warning(f"CME /forecasts/latest error: {exc}")
+            return None
+
+    def get_meetings_future(self) -> Optional[List[Dict[str, Any]]]:
+        """
+        GET /meetings/future — Future FOMC meeting schedule.
+        
+        CME FedWatch Realtime REST API endpoint.
+        
+        Returns:
+            List of future meeting dicts or None if failed.
+        """
+        url = f"{self.FEDWATCH_API_BASE}/meetings/future"
+        headers = self._oauth_headers()
+        
+        try:
+            r = get_session().get(url, headers=headers, timeout=12)
+            
+            if r.status_code == 200:
+                data = r.json()
+                logger.info(f"✅ CME FedWatch /meetings/future fetched ({len(data) if isinstance(data, list) else 1} meetings)")
+                return data if isinstance(data, list) else [data]
+            else:
+                logger.warning(f"CME /meetings/future: HTTP {r.status_code}")
+                return None
+        except Exception as exc:
+            logger.warning(f"CME /meetings/future error: {exc}")
+            return None
+
+    def get_meetings_history(self) -> Optional[List[Dict[str, Any]]]:
+        """
+        GET /meetings/history — Historical FOMC rate decisions.
+        
+        CME FedWatch Realtime REST API endpoint.
+        
+        Returns:
+            List of historical meeting dicts or None if failed.
+        """
+        url = f"{self.FEDWATCH_API_BASE}/meetings/history"
+        headers = self._oauth_headers()
+        
+        try:
+            r = get_session().get(url, headers=headers, timeout=12)
+            
+            if r.status_code == 200:
+                data = r.json()
+                logger.info(f"✅ CME FedWatch /meetings/history fetched")
+                return data if isinstance(data, list) else [data]
+            else:
+                logger.warning(f"CME /meetings/history: HTTP {r.status_code}")
+                return None
+        except Exception as exc:
+            logger.warning(f"CME /meetings/history error: {exc}")
+            return None
+
+    def get_fedwatch_data(self) -> Optional[FedWatchData]:
+        """
+        Get FedWatch probability data as a FedWatchData contract.
+        
+        Primary method for FedWatch integration. Tries CME Realtime REST API first,
+        then falls back to legacy FedWatch endpoints.
+        
+        Returns:
+            FedWatchData with current probabilities or None if all sources fail.
+        """
+        now_iso = datetime.utcnow().isoformat() + "Z"
+        
+        # Try CME Realtime REST API first
+        forecast = self.get_forecasts_latest()
+        if forecast:
+            try:
+                # Parse CME Realtime response format
+                # Expected: {"meetingDate": "2026-01-29", "currentRate": "375-400", 
+                #            "probabilities": [{"change": "-25", "probability": 65.0}, ...]}
+                meeting_date = forecast.get("meetingDate", forecast.get("meeting_date", ""))
+                meeting_label = forecast.get("meetingLabel", forecast.get("meeting_label", ""))
+                current_rate = forecast.get("currentRate", forecast.get("current_rate", ""))
+                rate_low, rate_high = self._parse_rate_range(current_rate)
+                
+                # Parse probabilities
+                probs_list = forecast.get("probabilities", [])
+                p_cut_50, p_cut_25, p_hold, p_hike_25, p_hike_50 = 0.0, 0.0, 0.0, 0.0, 0.0
+                
+                for prob_item in probs_list:
+                    change = str(prob_item.get("change", prob_item.get("rateChange", "0")))
+                    prob_val = float(prob_item.get("probability", 0.0))
+                    
+                    if change in ["-50", "-0.50"]:
+                        p_cut_50 = prob_val
+                    elif change in ["-25", "-0.25"]:
+                        p_cut_25 = prob_val
+                    elif change in ["0", "0.00"]:
+                        p_hold = prob_val
+                    elif change in ["25", "0.25", "+25"]:
+                        p_hike_25 = prob_val
+                    elif change in ["50", "0.50", "+50"]:
+                        p_hike_50 = prob_val
+                
+                # Calculate total cuts priced (simple estimate)
+                total_cuts = (p_cut_25 * 25 + p_cut_50 * 50 - p_hike_25 * 25 - p_hike_50 * 50) / 100.0
+                
+                return FedWatchData(
+                    meeting_date=meeting_date,
+                    meeting_label=meeting_label or meeting_date,
+                    current_rate_range=current_rate,
+                    current_rate_low=rate_low,
+                    current_rate_high=rate_high,
+                    p_cut_50=p_cut_50,
+                    p_cut_25=p_cut_25,
+                    p_hold=p_hold,
+                    p_hike_25=p_hike_25,
+                    p_hike_50=p_hike_50,
+                    total_cuts_priced=round(total_cuts, 1),
+                    source="cme_realtime_api",
+                    timestamp=now_iso,
+                    raw_response=forecast,
+                )
+            except Exception as parse_exc:
+                logger.warning(f"Failed to parse CME Realtime response: {parse_exc}")
+        
+        # Fallback: try legacy FedWatch endpoint
+        legacy_data = self.get_fedwatch_probabilities()
+        if legacy_data:
+            try:
+                probs = self.parse_fedwatch_probabilities(legacy_data)
+                meeting_date = legacy_data.get("meetingDate", "")
+                
+                return FedWatchData(
+                    meeting_date=meeting_date,
+                    meeting_label=meeting_date,
+                    current_rate_range="",
+                    current_rate_low=0.0,
+                    current_rate_high=0.0,
+                    p_cut_50=probs.get("cut_50bp", 0.0),
+                    p_cut_25=probs.get("cut_25bp", 0.0),
+                    p_hold=probs.get("hold", 0.0),
+                    p_hike_25=probs.get("hike_25bp", 0.0),
+                    p_hike_50=probs.get("hike_50bp", 0.0),
+                    total_cuts_priced=0.0,
+                    source="cme_legacy_api",
+                    timestamp=now_iso,
+                    raw_response=legacy_data,
+                )
+            except Exception as legacy_exc:
+                logger.warning(f"Failed to parse legacy FedWatch response: {legacy_exc}")
+        
+        logger.warning("All CME FedWatch sources failed")
+        return None

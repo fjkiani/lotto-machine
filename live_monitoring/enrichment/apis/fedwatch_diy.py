@@ -2,11 +2,15 @@
 FedWatch Intelligence Engine — Multi-Source FOMC Rate Probability Tracker
 
 Sources (in priority order):
-  1. Diffbot   → Scrapes financial news/data pages for FedWatch probabilities
-  2. yfinance  → Calculates from 30-Day Fed Funds Futures (ZQ) using CME methodology
-  3. Perplexity → Fallback AI-powered search for latest FedWatch data
+  1. CME API   → CME FedWatch Realtime REST API (requires CME_API_ID/CME_API_PASSWORD)
+  2. Diffbot   → Scrapes financial news/data pages for FedWatch probabilities
+  3. yfinance  → Calculates from 30-Day Fed Funds Futures (ZQ) using CME methodology
 
-No CME API key required. Updates when markets are open.
+CME API credentials (optional, for primary source):
+  - CME_API_ID: Your CME API client ID
+  - CME_API_PASSWORD: Your CME API client secret
+  - CME_AUTH_URL: OAuth2 token endpoint (optional)
+  - CME_FEDWATCH_BASE_URL: API base URL (optional)
 
 Usage:
     engine = FedWatchEngine()
@@ -72,6 +76,96 @@ FOMC_2026 = [
     {"date": "2026-11-05", "label": "Nov 4-5",    "code": "X26"},
     {"date": "2026-12-17", "label": "Dec 16-17",  "code": "Z26"},
 ]
+
+
+# ─── Source 0: CME FedWatch Realtime REST API ───────────────────────────────
+
+class CMERealtimeSource:
+    """
+    CME FedWatch Realtime REST API source (highest priority).
+    
+    Uses CME_API_ID/CME_API_PASSWORD environment variables for authentication.
+    Returns FedWatchData contract directly from the CME API.
+    """
+
+    def __init__(self):
+        self._client = None
+        try:
+            from live_monitoring.enrichment.apis.cme_api_client import CMEAPIClient
+            api_id = os.environ.get("CME_API_ID", "")
+            api_password = os.environ.get("CME_API_PASSWORD", "")
+            if api_id and api_password:
+                self._client = CMEAPIClient()
+                logger.info("🏦 CMERealtimeSource initialized (CME API credentials present)")
+            else:
+                logger.debug("CME API credentials not set — CMERealtimeSource disabled")
+        except Exception as e:
+            logger.warning(f"CMERealtimeSource init failed: {e}")
+
+    def fetch(self) -> Optional[Dict[str, Any]]:
+        """Fetch FedWatch data from CME Realtime REST API."""
+        if not self._client:
+            return None
+
+        try:
+            from live_monitoring.enrichment.apis.cme_api_client import FedWatchData
+            
+            fw_data = self._client.get_fedwatch_data()
+            if not fw_data:
+                return None
+
+            # Convert FedWatchData to dict format expected by FedWatchEngine
+            # Build rate_path with single meeting for now (CME API returns next meeting)
+            meeting = FOMCMeeting(
+                date=fw_data.meeting_date,
+                label=fw_data.meeting_label,
+                month_code="",
+                implied_rate=(fw_data.current_rate_low + fw_data.current_rate_high) / 2,
+                post_meeting_rate=0.0,
+                delta_bps=fw_data.total_cuts_priced,
+                p_cut_25=fw_data.p_cut_25,
+                p_hold=fw_data.p_hold,
+                p_hike_25=fw_data.p_hike_25,
+                cumulative_bps=fw_data.total_cuts_priced,
+                days_away=0,
+            )
+            
+            # Calculate days_away
+            try:
+                from datetime import date as dt_date
+                if fw_data.meeting_date:
+                    mtg_date = dt_date.fromisoformat(fw_data.meeting_date)
+                    meeting.days_away = (mtg_date - dt_date.today()).days
+            except Exception:
+                pass
+
+            # Build summary string
+            dom_prob = fw_data.dominant_probability
+            dom_map = {
+                "cut_50": f"{fw_data.p_cut_50:.0f}% chance of 50bp cut",
+                "cut_25": f"{fw_data.p_cut_25:.0f}% chance of 25bp cut",
+                "hold": f"{fw_data.p_hold:.0f}% chance of no change",
+                "hike_25": f"{fw_data.p_hike_25:.0f}% chance of 25bp hike",
+                "hike_50": f"{fw_data.p_hike_50:.0f}% chance of 50bp hike",
+            }
+            summary = dom_map.get(dom_prob, "FedWatch data available")
+
+            return {
+                "source": fw_data.source,
+                "current_rate": (fw_data.current_rate_low + fw_data.current_rate_high) / 2,
+                "current_range": [fw_data.current_rate_low, fw_data.current_rate_high],
+                "current_midpoint": (fw_data.current_rate_low + fw_data.current_rate_high) / 2,
+                "timestamp": fw_data.timestamp,
+                "next_meeting": asdict(meeting),
+                "rate_path": [asdict(meeting)],
+                "total_cuts_bps": fw_data.total_cuts_priced,
+                "total_cuts_count": fw_data.total_cuts_priced / 25.0 if fw_data.total_cuts_priced else 0,
+                "summary": summary,
+                "cme_raw": fw_data.raw_response,
+            }
+        except Exception as e:
+            logger.warning(f"CMERealtimeSource.fetch() error: {e}")
+            return None
 
 
 # ─── Source 1: Diffbot Scraper ──────────────────────────────────────────────
@@ -319,8 +413,9 @@ class FedWatchEngine:
     Multi-source FedWatch Intelligence Engine.
     
     Tries sources in priority order:
-      1. Diffbot (if token available) — scrapes real probability numbers
-      2. Futures calculator           — derives from live ZQ prices
+      1. CME Realtime API (if CME_API_ID/CME_API_PASSWORD set) — official CME FedWatch REST API
+      2. Diffbot (if token available) — scrapes real probability numbers
+      3. Futures calculator           — derives from live ZQ prices
     
     Usage:
         engine = FedWatchEngine()
@@ -334,14 +429,22 @@ class FedWatchEngine:
         self.diffbot_token = diffbot_token or os.environ.get("DIFFBOT_TOKEN", "")
         self.sources = []
 
-        # Initialize sources
+        # Priority 1: CME Realtime REST API (official source)
+        cme_source = CMERealtimeSource()
+        if cme_source._client:
+            self.sources.append(("cme_realtime", cme_source))
+        
+        # Priority 2: Diffbot scraper
         if self.diffbot_token:
             self.sources.append(("diffbot", DiffbotSource(self.diffbot_token)))
+        
+        # Priority 3: yfinance ZQ futures calculator (always available fallback)
         self.sources.append(("futures", FuturesSource()))
 
         self._cache: Optional[Dict[str, Any]] = None
         self._cache_time: float = 0
-        logger.info(f"🏦 FedWatchEngine initialized with {len(self.sources)} sources")
+        source_names = [name for name, _ in self.sources]
+        logger.info(f"🏦 FedWatchEngine initialized with {len(self.sources)} sources: {source_names}")
 
     def get_probabilities(self, force_refresh: bool = False) -> Dict[str, Any]:
         """

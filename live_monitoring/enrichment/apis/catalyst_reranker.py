@@ -1,23 +1,25 @@
 """
-📰 Catalyst Reranker — Finnhub News + Cohere Semantic Reranking
-================================================================
-Combines Finnhub's real-time news feed with Cohere's rerank-v3.5 model
-to surface genuinely relevant catalysts (not generic market noise).
+📰 Catalyst Reranker — Finnhub News + Tavily Search + Cohere Semantic Reranking
+===============================================================================
+Combines Finnhub's real-time news feed with Tavily web search and Cohere's
+rerank-v3.5 model to surface genuinely relevant catalysts (not generic noise).
 
 Flow:
 1. Fetch recent news from Finnhub (/company-news endpoint)
-2. Rerank headlines using Cohere against relevance queries
-3. Return top-k catalysts with relevance scores
+2. Search Tavily for additional catalyst-related content
+3. Merge candidates and rerank using Cohere rerank-v3.5
+4. Return top-k catalysts with relevance scores and source counts
 
 Confidence Rules:
 - Top catalyst relevance > 0.7: +3 conf
 - Multiple catalysts > 0.5: +2 conf
 - No relevant catalysts: 0 (neutral, not negative)
 
-API Keys: FINNHUB_API_KEY + COHERE_API_KEY
-Rate Limits: Finnhub 60/min, Cohere 10K/month
+API Keys: FINNHUB_API_KEY + TAVILY_API_KEY + COHERE_API_KEY
+Rate Limits: Finnhub 60/min, Tavily 30/day, Cohere 10K/month
 
 Author: Wave 2 Multi-API Edge (Nov 2026)
+Updated: Wave 3 Tavily Integration (Nov 2026)
 """
 from __future__ import annotations
 
@@ -46,7 +48,12 @@ class RankedCatalyst:
 
 class CatalystReranker:
     """
-    Finnhub news + Cohere semantic reranking for catalyst detection.
+    Finnhub news + Tavily search + Cohere semantic reranking for catalyst detection.
+    
+    Combines multiple sources:
+    - Finnhub: Real-time company news feed
+    - Tavily: Web search for additional catalyst-related content
+    - Cohere: rerank-v3.5 model for semantic relevance scoring
     """
 
     FINNHUB_BASE = "https://finnhub.io/api/v1"
@@ -56,17 +63,28 @@ class CatalystReranker:
         self,
         finnhub_key: Optional[str] = None,
         cohere_key: Optional[str] = None,
+        tavily_key: Optional[str] = None,
         timeout: int = 15,
     ):
         self.finnhub_key = finnhub_key or os.environ.get("FINNHUB_API_KEY", "")
         self.cohere_key = cohere_key or os.environ.get("COHERE_API_KEY", "")
+        self.tavily_key = tavily_key or os.environ.get("TAVILY_API_KEY", "")
         self._timeout = timeout
         self.last_meta: Dict[str, Any] = {}
+        self._tavily_client = None
 
         if not self.finnhub_key:
             logger.warning("FINNHUB_API_KEY not set")
         if not self.cohere_key:
             logger.warning("COHERE_API_KEY not set")
+        if not self.tavily_key:
+            logger.debug("TAVILY_API_KEY not set — Tavily search disabled")
+        else:
+            try:
+                from live_monitoring.enrichment.apis.tavily_client import TavilySearchClient
+                self._tavily_client = TavilySearchClient(api_key=self.tavily_key)
+            except Exception as e:
+                logger.warning(f"Tavily client init failed: {e}")
 
     def _get_finnhub(self, path: str, params: Dict[str, Any] = None) -> Optional[Any]:
         """Make Finnhub API request."""
@@ -245,6 +263,200 @@ class CatalystReranker:
 
         return catalysts
 
+    def fetch_tavily_news(
+        self, symbol: str, direction: str = "LONG", max_results: int = 5
+    ) -> List[Dict[str, Any]]:
+        """
+        Fetch catalyst-related search results from Tavily.
+        
+        Args:
+            symbol: Ticker symbol
+            direction: Trade direction (LONG/SHORT) for query context
+            max_results: Max search results
+            
+        Returns:
+            List of search results with headline-like structure
+        """
+        if not self._tavily_client:
+            return []
+        
+        try:
+            # Build search query based on direction
+            direction_context = "bullish catalyst" if direction.upper() == "LONG" else "bearish risk"
+            query = f"{symbol} stock {direction_context} news today earnings upgrade catalyst"
+            
+            result = self._tavily_client.search(query, max_results=max_results)
+            
+            self.last_meta["tavily_status"] = 200
+            
+            # Convert to news-like format for merging with Finnhub
+            tavily_news = []
+            for citation in result.get("citations", []):
+                tavily_news.append({
+                    "headline": citation.get("title", ""),
+                    "summary": citation.get("snippet", ""),
+                    "url": citation.get("url", ""),
+                    "source": "tavily",
+                    "datetime": datetime.now().timestamp(),
+                })
+            
+            return tavily_news
+        except Exception as e:
+            logger.warning(f"Tavily search failed for {symbol}: {e}")
+            self.last_meta["tavily_status"] = 0
+            return []
+
+    def get_reranked_catalyst(
+        self,
+        symbol: str,
+        direction: str = "LONG",
+        days: int = 3,
+        top_k: int = 5,
+        min_relevance: float = 0.3,
+    ) -> Dict[str, Any]:
+        """
+        Get reranked catalysts combining Finnhub news + Tavily search.
+        
+        This is the primary method for catalyst detection with multi-source support.
+        
+        Args:
+            symbol: Ticker symbol
+            direction: Trade direction (LONG/SHORT)
+            days: Finnhub news lookback
+            top_k: Max catalysts to return
+            min_relevance: Minimum relevance score
+            
+        Returns:
+            Dict with:
+                - catalysts: List of RankedCatalyst objects
+                - source_counts: Dict with counts per source
+                - top_relevance: Highest relevance score
+                - adjustment: Confidence adjustment
+                - reason: List of reasoning strings
+        """
+        self.last_meta = {"symbol": symbol, "direction": direction}
+        
+        # Fetch from both sources
+        finnhub_news = self.fetch_news(symbol, days=days)
+        tavily_news = self.fetch_tavily_news(symbol, direction=direction)
+        
+        # Merge candidates
+        all_candidates = []
+        source_counts = {"finnhub": len(finnhub_news), "tavily": len(tavily_news)}
+        
+        # Add Finnhub news
+        for n in finnhub_news:
+            if n.get("headline"):
+                all_candidates.append({
+                    "headline": n.get("headline", ""),
+                    "summary": n.get("summary", "")[:500],
+                    "url": n.get("url", ""),
+                    "source": n.get("source", "finnhub"),
+                    "datetime": n.get("datetime", 0),
+                })
+        
+        # Add Tavily results
+        for t in tavily_news:
+            if t.get("headline"):
+                all_candidates.append({
+                    "headline": t.get("headline", ""),
+                    "summary": t.get("summary", "")[:500],
+                    "url": t.get("url", ""),
+                    "source": "tavily",
+                    "datetime": t.get("datetime", 0),
+                })
+        
+        if not all_candidates:
+            return {
+                "symbol": symbol.upper(),
+                "direction": direction.upper(),
+                "catalysts": [],
+                "source_counts": source_counts,
+                "top_relevance": 0.0,
+                "adjustment": 0,
+                "reason": [],
+                "finnhub_status": self.last_meta.get("finnhub_status", 0),
+                "tavily_status": self.last_meta.get("tavily_status", 0),
+                "cohere_status": self.last_meta.get("cohere_status", 0),
+            }
+        
+        # Rerank all candidates with Cohere
+        headlines = [c["headline"] for c in all_candidates]
+        
+        # Build direction-aware query
+        if direction.upper() == "LONG":
+            query = "bullish trading catalyst: earnings beat, upgrade, acquisition, FDA approval, positive guidance"
+        else:
+            query = "bearish trading risk: earnings miss, downgrade, lawsuit, recall, negative guidance"
+        
+        ranked = self.rerank_headlines(headlines, query=query, top_k=top_k * 2)
+        
+        # Build ranked catalyst list
+        catalysts = []
+        for i, r in enumerate(ranked):
+            if r["relevance_score"] < min_relevance:
+                continue
+            if len(catalysts) >= top_k:
+                break
+            
+            orig_idx = r["index"]
+            if orig_idx < len(all_candidates):
+                candidate = all_candidates[orig_idx]
+                catalysts.append(
+                    RankedCatalyst(
+                        headline=r["text"],
+                        summary=candidate.get("summary", "")[:500],
+                        source=candidate.get("source", ""),
+                        url=candidate.get("url", ""),
+                        published=datetime.fromtimestamp(
+                            candidate.get("datetime", 0)
+                        ).isoformat()
+                        if candidate.get("datetime")
+                        else "",
+                        relevance_score=round(r["relevance_score"], 4),
+                        relevance_rank=i + 1,
+                    )
+                )
+        
+        # Calculate adjustment
+        adjustment = 0
+        reason = []
+        top_relevance = catalysts[0].relevance_score if catalysts else 0.0
+        high_relevance_count = sum(1 for c in catalysts if c.relevance_score > 0.5)
+        
+        if top_relevance > 0.7:
+            adjustment = 3
+            reason.append(
+                f"Strong catalyst: '{catalysts[0].headline[:60]}...' (rel={top_relevance:.2f}) → +3 conf"
+            )
+        elif high_relevance_count >= 2:
+            adjustment = 2
+            reason.append(
+                f"{high_relevance_count} relevant catalysts → +2 conf"
+            )
+        
+        return {
+            "symbol": symbol.upper(),
+            "direction": direction.upper(),
+            "catalysts": [
+                {
+                    "headline": c.headline[:100],
+                    "relevance": c.relevance_score,
+                    "source": c.source,
+                    "url": c.url,
+                    "rank": c.relevance_rank,
+                }
+                for c in catalysts
+            ],
+            "source_counts": source_counts,
+            "top_relevance": top_relevance,
+            "adjustment": adjustment,
+            "reason": reason,
+            "finnhub_status": self.last_meta.get("finnhub_status", 0),
+            "tavily_status": self.last_meta.get("tavily_status", 0),
+            "cohere_status": self.last_meta.get("cohere_status", 0),
+        }
+
     def get_catalyst_signal(
         self, symbol: str, direction: str = "LONG"
     ) -> Dict[str, Any]:
@@ -272,6 +484,7 @@ class CatalystReranker:
                 for c in catalysts
             ],
             "finnhub_status": self.last_meta.get("finnhub_status", 0),
+            "tavily_status": self.last_meta.get("tavily_status", 0),
             "cohere_status": self.last_meta.get("cohere_status", 0),
         }
 
