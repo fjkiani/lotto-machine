@@ -78,6 +78,8 @@ const TRIGGER_ICONS: Record<string, string> = {
   kill_chain_triple: '🐺',
   alert_monitor: '📡',
   SignalGenerator: '⚡',
+  signal_brain: '🧠',
+  SYNTHESIS: '🧠',
 };
 
 const TRIGGER_LABELS: Record<string, string> = {
@@ -89,6 +91,8 @@ const TRIGGER_LABELS: Record<string, string> = {
   kill_chain_triple: 'Kill Chain',
   alert_monitor: 'Alert Monitor',
   SignalGenerator: 'Signal Generator',
+  signal_brain: 'Signal Brain',
+  SYNTHESIS: 'Signal Brain',
 };
 
 export function SignalSlug({ signal, isExpanded, onToggle, onShowOnChart, onTakeTrade }: SignalSlugProps) {

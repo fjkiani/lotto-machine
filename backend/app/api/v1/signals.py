@@ -47,6 +47,10 @@ from backend.app.signals.sources.darkpool_source import (
     fetch_darkpool_signals,
     fetch_darkpool_universe,
 )
+from backend.app.signals.sources.synthesis_source import (
+    fetch_synthesis_master,
+    prepend_synthesis,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -602,6 +606,19 @@ def get_signals(
             seen_sig_keys.add(s_key)
             deduped_signals.append(s)
         all_signals = deduped_signals
+
+        # ONE Signal Brain row on top. Raw monitor/AlertDB/dark-pool/oracle rows stay underneath.
+        # Skipped for a single-name filter that is not SPY/QQQ (the brain only clusters those two).
+        synth_row = None
+        sym_u = (symbol or "").strip().upper()
+        if not sym_u or sym_u in {"SPY", "QQQ"}:
+            synth_row = _safe_fetch_value(
+                "SignalBrain",
+                lambda: fetch_synthesis_master(list(all_signals)),
+                timeout=20,
+                default=None,
+            )
+        all_signals = prepend_synthesis(all_signals, synth_row if isinstance(synth_row, dict) else None)
         master_count = sum(1 for s in all_signals if s.get("is_master"))
 
         result = {
@@ -609,6 +626,12 @@ def get_signals(
             "count": len(all_signals),
             "master_count": master_count,
             "regime_tier": regime_tier,
+            "synthesis": {
+                "present": bool(all_signals and all_signals[0].get("source") == "SignalBrain"),
+                "action": all_signals[0].get("action") if all_signals and all_signals[0].get("source") == "SignalBrain" else None,
+                "confidence": all_signals[0].get("confidence") if all_signals and all_signals[0].get("source") == "SignalBrain" else None,
+                "symbol": all_signals[0].get("symbol") if all_signals and all_signals[0].get("source") == "SignalBrain" else None,
+            },
             "timestamp": datetime.utcnow().isoformat(),
         }
         _finalize_signals_payload(result)
