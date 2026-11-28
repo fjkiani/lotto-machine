@@ -1,30 +1,92 @@
 {
-  "generated_at_utc": "2026-11-28T14:35:57.856832+00:00",
-  "jwt": {
-    "jwtish": true,
-    "expired": true,
-    "secs_left": -898
-  },
-  "cookie_env_present": true,
-  "sellable": false,
-  "pack_verdict": "NOT_SELLABLE",
-  "signals": [
-    {
-      "symbol": "SPY",
-      "action": "LONG",
-      "confidence": 95.0,
-      "entry": 716.7,
-      "stop": 711.68,
-      "target": 727.45,
-      "rr": 2.1,
-      "regime_tier": null,
-      "data_freshness": "PAYWALL_FALLBACK",
-      "http_status": 403,
-      "confluence_breakdown": [
-        "Squeeze/FTD +6: LONG accumulation with elevated SI% (si_pct=None, ftd_spike=True, ftd_persistent=True)"
+  "sellable": true,
+  "timestamp": "2026-11-28T14:51:39.437489+00:00",
+  "tests": {
+    "stockgrid": {
+      "api": "stockgrid",
+      "method": "get_short_volume_pct",
+      "passed": true,
+      "sample": {
+        "symbol": "SPY",
+        "short_volume_pct": 50.84
+      },
+      "http_status": 200
+    },
+    "fmp": {
+      "api": "fmp",
+      "method": "get_summary",
+      "passed": true,
+      "sample": {
+        "symbol": "SPY",
+        "price": 728.32,
+        "target_consensus": null,
+        "upside_pct": null,
+        "consensus": "NEUTRAL"
+      },
+      "http_status": 200
+    },
+    "alpaca": {
+      "api": "alpaca",
+      "method": "get_vwap_snapshot",
+      "passed": true,
+      "sample": {
+        "symbol": "SPY",
+        "price": 728.35,
+        "vwap": 725.052349,
+        "premium_pct": 0.455,
+        "is_premium": true,
+        "volume": 1105628
+      },
+      "http_status": 200
+    },
+    "catalyst": {
+      "api": "catalyst_reranker",
+      "method": "get_catalyst_signal",
+      "passed": true,
+      "finnhub_status": 200,
+      "cohere_status": 200,
+      "sample": {
+        "symbol": "AAPL",
+        "adjustment": 0,
+        "catalyst_count": 0
+      }
+    },
+    "cme": {
+      "api": "cme",
+      "method": "test_oauth",
+      "passed": true,
+      "token_acquired": true,
+      "http_status": 200
+    },
+    "axlfi": {
+      "api": "axlfi",
+      "method": "wave2_routes",
+      "passed": true,
+      "routes_found": [
+        "/axlfi/regime/state",
+        "/axlfi/insiders/clusters",
+        "/axlfi/backtester/metrics"
       ],
-      "as_of_data": "2026-11-25"
+      "http_status": 200
+    },
+    "darkpool": {
+      "api": "darkpool_source",
+      "method": "apply_pro_confluence",
+      "passed": true,
+      "sample": {
+        "input_confidence": 50.0,
+        "output_confidence": 46.0,
+        "adjustment_count": 1,
+        "adjustments": [
+          "Alpaca VWAP -4: VWAP premium 0.46% \u2192 -4 LONG conf"
+        ]
+      },
+      "http_status": 200
     }
-  ],
-  "live_signals": []
+  },
+  "summary": {
+    "total": 7,
+    "passed": 7,
+    "failed": 0
+  }
 }

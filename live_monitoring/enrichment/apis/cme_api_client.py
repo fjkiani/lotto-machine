@@ -1,12 +1,15 @@
 """
 CME Group API Client
 
-Uses CME Group's API ID, Token, and Access Code authentication.
+Uses CME Group OAuth2 Client Credentials flow for authentication.
 
-Authentication:
-- API ID: Your CME API identifier
-- Token: Your API token (password)
-- Access Code: Additional security code
+Authentication (OAuth2):
+- CME_AUTH_URL: OAuth token endpoint (e.g., https://auth.cmegroup.com/oauth2/token)
+- CME_API_ID: Your CME API client ID
+- CME_API_PASSWORD: Your CME API client secret
+
+The client acquires a Bearer token via Basic Auth at the OAuth endpoint,
+then uses that token for subsequent API calls.
 
 CME API Documentation:
 - https://www.cmegroup.com/confluence/display/EPICSANDBOX/CME+Data+Mine+API
@@ -16,8 +19,16 @@ import logging
 import json
 import os
 import base64
+import time
 from typing import Optional, Dict, Any
 from datetime import datetime
+
+try:
+    from live_monitoring.enrichment.apis._http import get_session
+except ImportError:
+    import requests
+    def get_session():
+        return requests
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +37,12 @@ class CMEAPIClient:
     """
     CME Group API Client for FedWatch data.
     
-    Uses CME API ID, Token, and Access Code authentication.
+    Uses OAuth2 Client Credentials flow:
+    1. POST to CME_AUTH_URL with Basic Auth (api_id:password)
+    2. Receive Bearer token
+    3. Use Bearer token for subsequent API calls
+    
+    Token auto-refresh when expired.
     """
     
     # CME API base URLs
@@ -37,41 +53,154 @@ class CMEAPIClient:
     def __init__(
         self,
         api_id: Optional[str] = None,
-        token: Optional[str] = None,
-        access_code: Optional[str] = None,
-        credential_path: Optional[str] = None
+        api_password: Optional[str] = None,
+        auth_url: Optional[str] = None,
+        credential_path: Optional[str] = None,
     ):
         """
-        Initialize CME API Client.
+        Initialize CME API Client with OAuth2.
         
         Args:
-            api_id: CME API ID
-            token: CME API Token
-            access_code: CME Access Code
+            api_id: CME API ID (client_id)
+            api_password: CME API Password (client_secret)
+            auth_url: OAuth2 token endpoint
             credential_path: Path to JSON file with credentials
         """
-        # Load credentials
+        # OAuth2 credentials
+        self.api_id = api_id or os.getenv('CME_API_ID', '')
+        self.api_password = api_password or os.getenv('CME_API_PASSWORD', '')
+        self.auth_url = auth_url or os.getenv('CME_AUTH_URL', '')
+        
+        # Legacy support
+        self.token = os.getenv('CME_API_TOKEN', '')
+        self.access_code = os.getenv('CME_ACCESS_CODE', '')
+        
+        # OAuth token cache
+        self._oauth_token: Optional[str] = None
+        self._oauth_expires_at: float = 0.0
+        
+        # Load from file if provided
         if credential_path and os.path.exists(credential_path):
             self._load_credentials_from_file(credential_path)
-        elif api_id and token and access_code:
-            self.api_id = api_id
-            self.token = token
-            self.access_code = access_code
-        else:
-            # Try environment variables
-            self.api_id = os.getenv('CME_API_ID')
-            self.token = os.getenv('CME_API_TOKEN')
-            self.access_code = os.getenv('CME_ACCESS_CODE')
-            
-            if not all([self.api_id, self.token, self.access_code]):
-                logger.warning("CME credentials not provided. Set CME_API_ID, CME_API_TOKEN, CME_ACCESS_CODE")
         
-        # Generate authentication header
+        # Generate auth header (legacy)
         self.auth_header = self._generate_auth_header()
         
         logger.info("🏦 CME API Client initialized")
         if self.api_id:
-            logger.info(f"   API ID: {self.api_id}")
+            logger.info(f"   API ID present: {len(self.api_id) > 0}")
+        if self.auth_url:
+            logger.info(f"   OAuth URL present: {len(self.auth_url) > 0}")
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # OAuth2 Client Credentials Flow
+    # ══════════════════════════════════════════════════════════════════════════
+
+    def _acquire_oauth_token(self) -> Optional[str]:
+        """
+        Acquire OAuth2 Bearer token using client credentials flow.
+        
+        POST to CME_AUTH_URL with:
+        - Authorization: Basic base64(api_id:api_password)
+        - Body: grant_type=client_credentials
+        
+        Returns:
+            Bearer token string or None on failure.
+        """
+        if not self.auth_url or not self.api_id or not self.api_password:
+            logger.debug("CME OAuth credentials incomplete — skipping OAuth")
+            return None
+
+        try:
+            credentials = f"{self.api_id}:{self.api_password}"
+            encoded = base64.b64encode(credentials.encode()).decode()
+            
+            headers = {
+                "Authorization": f"Basic {encoded}",
+                "Content-Type": "application/x-www-form-urlencoded",
+            }
+            payload = {"grant_type": "client_credentials"}
+
+            r = get_session().post(
+                self.auth_url,
+                headers=headers,
+                data=payload,
+                timeout=15,
+            )
+
+            if r.status_code == 200:
+                data = r.json()
+                token = data.get("access_token")
+                expires_in = int(data.get("expires_in", 3600))
+                if token:
+                    self._oauth_token = token
+                    self._oauth_expires_at = time.time() + expires_in - 60
+                    logger.info(f"🔐 CME OAuth token acquired (expires in {expires_in}s)")
+                    return token
+            else:
+                logger.warning(f"CME OAuth failed: HTTP {r.status_code}")
+                
+        except Exception as exc:
+            logger.warning(f"CME OAuth error: {exc}")
+            
+        return None
+
+    def _get_oauth_token(self) -> Optional[str]:
+        """Get valid OAuth token, refreshing if expired."""
+        if self._oauth_token and time.time() < self._oauth_expires_at:
+            return self._oauth_token
+        return self._acquire_oauth_token()
+
+    def _oauth_headers(self) -> Dict[str, str]:
+        """Get headers with OAuth Bearer token (if available)."""
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "CME-API-Client/2.0",
+        }
+        
+        token = self._get_oauth_token()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        elif self.auth_header:
+            headers["Authorization"] = self.auth_header
+            
+        if self.api_id:
+            headers["X-CME-API-ID"] = self.api_id
+        if self.access_code:
+            headers["X-CME-ACCESS-CODE"] = self.access_code
+            
+        return headers
+
+    def test_oauth(self) -> Dict[str, Any]:
+        """
+        Test OAuth token acquisition and return status.
+        Returns dict with success, token_acquired, expires_in, http_status.
+        """
+        result = {
+            "success": False,
+            "token_acquired": False,
+            "expires_in": 0,
+            "http_status": 0,
+            "auth_url": bool(self.auth_url),
+            "api_id": bool(self.api_id),
+            "api_password": bool(self.api_password),
+        }
+        
+        if not self.auth_url:
+            result["error"] = "CME_AUTH_URL not set"
+            return result
+            
+        token = self._acquire_oauth_token()
+        if token:
+            result["success"] = True
+            result["token_acquired"] = True
+            result["expires_in"] = int(self._oauth_expires_at - time.time())
+            result["http_status"] = 200
+        else:
+            result["error"] = "Token acquisition failed"
+            
+        return result
     
     def _load_credentials_from_file(self, path: str):
         """Load credentials from JSON file"""
@@ -122,31 +251,16 @@ class CMEAPIClient:
             Dictionary with probability data or None if failed
         """
         try:
-            import requests
-            
             # Build URL
             url = self.FEDWATCH_PROBABILITIES
             if meeting_date:
                 url += f"?meetingDate={meeting_date}"
             
-            headers = {
-                'Accept': 'application/json',
-                'User-Agent': 'CME-API-Client/1.0',
-                'Content-Type': 'application/json'
-            }
+            # Use OAuth headers (falls back to legacy if OAuth unavailable)
+            headers = self._oauth_headers()
             
-            # Add authentication
-            if self.auth_header:
-                headers['Authorization'] = self.auth_header
-            
-            # Add API ID and Access Code as headers (CME may require this format)
-            if self.api_id:
-                headers['X-CME-API-ID'] = self.api_id
-            if self.access_code:
-                headers['X-CME-ACCESS-CODE'] = self.access_code
-            
-            # Make request
-            response = requests.get(url, headers=headers, timeout=10)
+            # Make request using shared session
+            response = get_session().get(url, headers=headers, timeout=10)
             
             if response.status_code == 200:
                 try:
@@ -175,26 +289,12 @@ class CMEAPIClient:
             Dictionary with FedWatch tool data or None if failed
         """
         try:
-            import requests
-            
             url = self.FEDWATCH_ENDPOINT
             
-            headers = {
-                'Accept': 'application/json',
-                'User-Agent': 'CME-API-Client/1.0',
-                'Content-Type': 'application/json'
-            }
+            # Use OAuth headers (falls back to legacy if OAuth unavailable)
+            headers = self._oauth_headers()
             
-            # Add authentication
-            if self.auth_header:
-                headers['Authorization'] = self.auth_header
-            
-            if self.api_id:
-                headers['X-CME-API-ID'] = self.api_id
-            if self.access_code:
-                headers['X-CME-ACCESS-CODE'] = self.access_code
-            
-            response = requests.get(url, headers=headers, timeout=10)
+            response = get_session().get(url, headers=headers, timeout=10)
             
             if response.status_code == 200:
                 try:

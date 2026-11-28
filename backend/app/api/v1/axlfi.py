@@ -149,7 +149,7 @@ async def get_snapshot():
 # ── Clusters ─────────────────────────────────────────────────────────────
 
 @router.get("/clusters")
-async def get_clusters(universe: str = Query("sp500", enum=["sp500", "nasdaq100", "all"])):
+async def get_clusters(universe: str = Query("sp500")):
     """Stock cluster universe with 1d/2d/5d/10d/20d forward returns."""
     def _run():
         data = _get_client().get_clusters()
@@ -429,3 +429,122 @@ async def breadth_signals():
         data = _get_client().get_breadth_signals()
         return _require_data(data, "Breadth signals unavailable")
     return _safe_call(_run, "Breadth signals")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# WAVE 2 — Pro Intelligence Endpoints (PR #29 + additions)
+# ═══════════════════════════════════════════════════════════════════════════
+
+@router.get("/regime/state")
+async def regime_state():
+    """
+    Pro — GET /regime/state.
+    Returns current regime tier (Tier 1-4), level, long flag, long_share_pct.
+    403 → 404 (fail-closed, do not invent regime).
+    """
+    def _run():
+        data = _get_client().get_regime_state()
+        return _require_data(data, "Regime state unavailable (Pro)", pro=True)
+    return _safe_call(_run, "Regime state")
+
+
+@router.get("/insiders/clusters")
+async def insiders_clusters():
+    """
+    Pro — GET /insiders/clusters.
+    Returns insider cluster buy signals. 403 → 404 (fail-closed).
+    """
+    def _run():
+        data = _get_client().get_insiders_clusters()
+        return _require_data(data, "Insiders clusters unavailable (Pro)", pro=True)
+    return _safe_call(_run, "Insiders clusters")
+
+
+@router.get("/insiders/trades")
+async def insiders_trades(limit: int = Query(50, ge=1, le=200)):
+    """
+    Pro — GET /insiders/trades.
+    Returns recent insider trades. 403 → 404 (fail-closed).
+    """
+    def _run():
+        data = _get_client().get_insiders_trades(limit=limit)
+        return _require_data(data, "Insiders trades unavailable (Pro)", pro=True)
+    return _safe_call(_run, "Insiders trades")
+
+
+@router.get("/themes/{book}")
+async def themes_book(book: str):
+    """
+    Pro — GET /themes/{momentum|long|short}.
+    Returns themed stock book. Other book names rejected.
+    """
+    name = (book or "").strip().lower()
+    if name not in ("momentum", "long", "short"):
+        raise HTTPException(400, f"Invalid theme book: {book}. Use momentum, long, or short.")
+
+    def _run():
+        data = _get_client().get_themes_book(name)
+        return _require_data(data, f"Theme book '{name}' unavailable (Pro)", pro=True)
+    return _safe_call(_run, f"Themes {name}")
+
+
+@router.get("/institutions/consensus")
+async def institutions_consensus():
+    """
+    Pro — GET /institutions/consensus.
+    Returns 13F consensus: bought vs sold tickers. 403 → 404 (fail-closed).
+    """
+    def _run():
+        data = _get_client().get_institutions_consensus()
+        return _require_data(data, "Institutions consensus unavailable (Pro)", pro=True)
+    return _safe_call(_run, "Institutions consensus")
+
+
+@router.get("/leadership/leaders")
+async def leadership_leaders():
+    """
+    Pro — GET /leadership/leaders.
+    Returns market leadership screen. 403 → 404 (fail-closed).
+    """
+    def _run():
+        data = _get_client().get_leadership_leaders()
+        return _require_data(data, "Leadership leaders unavailable (Pro)", pro=True)
+    return _safe_call(_run, "Leadership leaders")
+
+
+@router.get("/backtester/metrics")
+async def backtester_metrics():
+    """
+    Pro — GET /backtester/metrics.
+    Returns backtester performance metrics. 403 → 404 (fail-closed).
+    """
+    def _run():
+        data = _get_client().get_backtester_metrics()
+        return _require_data(data, "Backtester metrics unavailable (Pro)", pro=True)
+    return _safe_call(_run, "Backtester metrics")
+
+
+@router.get("/backtester/holdings")
+async def backtester_holdings():
+    """
+    Pro — GET /backtester/holdings.
+    Returns backtester current holdings. 403 → 404 (fail-closed).
+    """
+    def _run():
+        data = _get_client().get_backtester_holdings()
+        return _require_data(data, "Backtester holdings unavailable (Pro)", pro=True)
+    return _safe_call(_run, "Backtester holdings")
+
+
+@router.get("/charts/{symbol}/fundamentals")
+async def charts_fundamentals(symbol: str):
+    """
+    Pro — GET /charts/{symbol}/fundamentals.
+    Returns ticker fundamentals (P/E, revenue, margins). 403 → 404 (fail-closed).
+    """
+    symbol = symbol.upper()
+
+    def _run():
+        data = _get_client().get_ticker_fundamentals(symbol)
+        return _require_data(data, f"Fundamentals unavailable for {symbol} (Pro)", pro=True)
+    return _safe_call(_run, f"Fundamentals {symbol}")

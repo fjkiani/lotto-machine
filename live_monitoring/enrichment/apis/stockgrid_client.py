@@ -1564,6 +1564,147 @@ class StockgridClient:
 
         return intel
 
+    # ── Short Volume Percentage (Kill Chain Layer 3 fix) ────────────────────
+
+    def get_short_volume_pct(self, symbol: str) -> Optional[float]:
+        """
+        Return short volume % on 0–100 scale for kill_chain.py Layer 3 DVR.
+
+        Fix for kill_chain.py:243 bug — StockgridClient was missing this method.
+        Uses get_ticker_latest() internally; returns None on failure (fail-closed).
+        """
+        try:
+            latest = self.get_ticker_latest(symbol)
+            if latest is None:
+                return None
+            sv_pct = float(getattr(latest, "short_volume_pct", 0) or 0)
+            if sv_pct <= 0:
+                return None
+            if sv_pct <= 1.0:
+                sv_pct *= 100.0
+            return round(sv_pct, 2)
+        except Exception as exc:
+            logger.warning(f"get_short_volume_pct({symbol}) failed: {exc}")
+            return None
+
+    # ── Supabase Auto-Refresh Hook (Optional) ────────────────────────────────
+
+    def _try_supabase_refresh(self) -> Optional[str]:
+        """
+        Optional Supabase JWT refresh when AXLFI_REFRESH_TOKEN is configured.
+        Returns fresh access_token or None (fail-closed, never breaks main flow).
+        
+        Required env vars:
+        - AXLFI_REFRESH_TOKEN
+        - AXLFI_SUPABASE_URL
+        - AXLFI_SUPABASE_ANON_KEY
+        """
+        refresh_token = os.environ.get("AXLFI_REFRESH_TOKEN", "").strip()
+        supabase_url = os.environ.get("AXLFI_SUPABASE_URL", "").strip()
+        anon_key = os.environ.get("AXLFI_SUPABASE_ANON_KEY", "").strip()
+
+        if not refresh_token or not supabase_url or not anon_key:
+            return None
+
+        try:
+            refresh_url = f"{supabase_url.rstrip('/')}/auth/v1/token?grant_type=refresh_token"
+            headers = {
+                "apikey": anon_key,
+                "Content-Type": "application/json",
+            }
+            payload = {"refresh_token": refresh_token}
+            r = get_session().post(refresh_url, headers=headers, json=payload, timeout=10)
+            if r.status_code == 200:
+                data = r.json()
+                new_token = data.get("access_token")
+                if new_token and self._is_jwt_secret(new_token):
+                    logger.info("🔄 Supabase JWT refreshed successfully")
+                    os.environ["AXLFI_SESSION_COOKIE"] = new_token
+                    return new_token
+            logger.debug(f"Supabase refresh failed: HTTP {r.status_code}")
+        except Exception as exc:
+            logger.debug(f"Supabase refresh error: {exc}")
+        return None
+
+    # ── Pro Chart Wrappers ───────────────────────────────────────────────────
+
+    def get_backtester_metrics(self) -> Optional[dict]:
+        """
+        Pro — GET /backtester/metrics.
+        Returns backtester performance metrics. 403 → None (fail-closed).
+        """
+        cache_key = "backtester_metrics"
+        if self._is_cached(cache_key):
+            return self._cache[cache_key]
+        data = self._live_payload(self._get("/backtester/metrics"))
+        if not isinstance(data, dict):
+            return None
+        self._set_cache(cache_key, data)
+        return data
+
+    def get_backtester_holdings(self) -> Optional[dict]:
+        """
+        Pro — GET /backtester/holdings.
+        Returns current backtester holdings. 403 → None (fail-closed).
+        """
+        cache_key = "backtester_holdings"
+        if self._is_cached(cache_key):
+            return self._cache[cache_key]
+        data = self._live_payload(self._get("/backtester/holdings"))
+        if not isinstance(data, dict):
+            return None
+        self._set_cache(cache_key, data)
+        return data
+
+    def run_backtester(self, payload: dict) -> Optional[dict]:
+        """
+        Pro — POST /backtester/run.
+        Run a backtester simulation with given payload. 403 → None (fail-closed).
+        """
+        if not isinstance(payload, dict):
+            return None
+        try:
+            url = f"{self.BASE}/backtester/run"
+            r = get_session().post(
+                url, headers=self._request_headers(), json=payload, timeout=30
+            )
+            if r.status_code == 200:
+                data = r.json()
+                if isinstance(data, dict) and not data.get("detail"):
+                    self.last_fetch_meta = {
+                        "path": "/backtester/run",
+                        "http_status": 200,
+                        "source": "live",
+                        "paywall": False,
+                        "base": self.BASE,
+                    }
+                    return data
+            self.last_fetch_meta = {
+                "path": "/backtester/run",
+                "http_status": r.status_code,
+                "source": "none",
+                "paywall": r.status_code == 403,
+                "base": self.BASE,
+            }
+        except Exception as exc:
+            logger.warning(f"run_backtester failed: {exc}")
+        return None
+
+    def get_ticker_fundamentals(self, ticker: str) -> Optional[dict]:
+        """
+        Pro — GET /charts/{ticker}/fundamentals.
+        Returns ticker fundamental data (P/E, revenue, margins). 403 → None.
+        """
+        t = ticker.upper()
+        cache_key = f"ticker_fundamentals_{t}"
+        if self._is_cached(cache_key):
+            return self._cache[cache_key]
+        data = self._live_payload(self._get(f"/charts/{t}/fundamentals"))
+        if not isinstance(data, dict):
+            return None
+        self._set_cache(cache_key, data)
+        return data
+
 
 # ─── Standalone Test ────────────────────────────────────────────────────────
 

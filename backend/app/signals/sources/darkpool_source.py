@@ -11,6 +11,11 @@ Signal logic:
     - Honesty labels: LIVE | CACHE_STALE | PAYWALL_FALLBACK
     - Persist every emitted signal into alerts_history.db
 
+Multi-API Confluence (Wave 2):
+    - Alpaca VWAP: +5/-4 conf based on price vs VWAP
+    - FMP Valuation: +4 conf on analyst consensus
+    - Finnhub+Cohere Catalyst: +3/+2 conf on reranked news
+
 Author: Zo (no hardcoding, no tiered confidence, no fake data)
 """
 from __future__ import annotations
@@ -20,6 +25,54 @@ from datetime import date, datetime, time as dtime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Wave 2 Multi-API Confluence — Lazy imports
+# ═══════════════════════════════════════════════════════════════════════════
+
+_alpaca_client = None
+_fmp_client = None
+_catalyst_reranker = None
+
+
+def _get_alpaca_client():
+    """Lazy singleton for Alpaca VWAP client."""
+    global _alpaca_client
+    if _alpaca_client is None:
+        try:
+            from live_monitoring.enrichment.apis.alpaca_intraday import AlpacaIntradayClient
+            _alpaca_client = AlpacaIntradayClient()
+        except Exception as exc:
+            logger.debug(f"Alpaca client unavailable: {exc}")
+            return None
+    return _alpaca_client
+
+
+def _get_fmp_client():
+    """Lazy singleton for FMP client."""
+    global _fmp_client
+    if _fmp_client is None:
+        try:
+            from live_monitoring.enrichment.apis.fmp_client import FMPClient
+            _fmp_client = FMPClient()
+        except Exception as exc:
+            logger.debug(f"FMP client unavailable: {exc}")
+            return None
+    return _fmp_client
+
+
+def _get_catalyst_reranker():
+    """Lazy singleton for Catalyst Reranker."""
+    global _catalyst_reranker
+    if _catalyst_reranker is None:
+        try:
+            from live_monitoring.enrichment.apis.catalyst_reranker import CatalystReranker
+            _catalyst_reranker = CatalystReranker()
+        except Exception as exc:
+            logger.debug(f"Catalyst reranker unavailable: {exc}")
+            return None
+    return _catalyst_reranker
 
 
 def _last_rth_close_date(now: Optional[datetime] = None) -> date:
@@ -275,6 +328,57 @@ def apply_pro_confluence(
             f"{direction} (insider_cluster={insider_long}, congress_net={congress_net}, "
             f"13f_net_usd={inst_net})"
         )
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # Wave 2 Multi-API Confluence — VWAP + FMP + Catalyst
+    # ══════════════════════════════════════════════════════════════════════════
+    symbol = feat.get("symbol") or feat.get("ticker")
+    if symbol:
+        symbol = str(symbol).upper()
+
+        # 1) Alpaca VWAP: +5 (discount) / -4 (premium) for LONG direction
+        alpaca = _get_alpaca_client()
+        if alpaca:
+            try:
+                vwap_sig = alpaca.get_vwap_signal(symbol, direction)
+                if vwap_sig and vwap_sig.get("http_status") == 200:
+                    adj = vwap_sig.get("adjustment", 0)
+                    if adj != 0:
+                        conf += adj
+                        reason = vwap_sig.get("reason", [])
+                        lines.append(f"Alpaca VWAP {adj:+d}: {reason[0] if reason else 'VWAP signal'}")
+            except Exception as exc:
+                logger.debug(f"VWAP confluence error: {exc}")
+
+        # 2) FMP Valuation: +4 when upside >= 10% & buy consensus
+        fmp = _get_fmp_client()
+        if fmp:
+            try:
+                fmp_sig = fmp.get_valuation_signal(symbol, direction)
+                if fmp_sig and fmp_sig.get("http_status") == 200:
+                    adj = fmp_sig.get("adjustment", 0)
+                    if adj != 0:
+                        conf += adj
+                        reason = fmp_sig.get("reason", [])
+                        lines.append(f"FMP Valuation {adj:+d}: {reason[0] if reason else 'analyst consensus'}")
+            except Exception as exc:
+                logger.debug(f"FMP confluence error: {exc}")
+
+        # 3) Finnhub+Cohere Catalyst: +3 (strong) / +2 (multiple relevant)
+        reranker = _get_catalyst_reranker()
+        if reranker:
+            try:
+                cat_sig = reranker.get_catalyst_signal(symbol, direction)
+                finnhub_ok = cat_sig.get("finnhub_status") == 200
+                cohere_ok = cat_sig.get("cohere_status") in (200, 201)
+                if finnhub_ok and cohere_ok:
+                    adj = cat_sig.get("adjustment", 0)
+                    if adj != 0:
+                        conf += adj
+                        reason = cat_sig.get("reason", [])
+                        lines.append(f"Catalyst {adj:+d}: {reason[0][:60] if reason else 'news catalyst'}...")
+            except Exception as exc:
+                logger.debug(f"Catalyst confluence error: {exc}")
 
     conf = max(0.0, min(95.0, conf))
     return conf, lines
