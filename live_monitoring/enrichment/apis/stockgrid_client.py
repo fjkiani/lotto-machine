@@ -26,7 +26,9 @@ Nov 2026 surface (current) — BASE https://axlfi.com/api
     GET /darkpools/ticker?ticker=SPY&window=252
     GET /darkpools/sectors
     GET /insiders/overview | /insiders/ticker?ticker=
-    # Authorization: Bearer $AXLFI_SESSION_COOKIE (Supabase JWT). Cookie-only → 403 Pro plan.
+    # Auth (env): prefer AXLFI_ACCESS_TOKEN; also AXLFI_SESSION_COOKIE / AXLFI_PRO_COOKIE.
+    # Values starting with eyJ (Supabase JWT) → Authorization: Bearer <token>.
+    # True cookie strings → Cookie header. Cookie-only JWT paste → 403 Pro plan.
 
 Legacy `axlfi-app-backend/api/*` routes return the Nuxt HTML shell — DEAD. Do not use.
 """
@@ -129,36 +131,53 @@ class StockgridClient:
     # ── Internal helpers ─────────────────────────────────────────────────
 
     @staticmethod
+    def _normalize_auth_secret(raw: str) -> str:
+        """Strip accidental 'Bearer ' paste; never log the value."""
+        val = (raw or "").strip()
+        if val.lower().startswith("bearer "):
+            val = val[7:].strip()
+        return val
+
+    @staticmethod
+    def _is_jwt_secret(val: str) -> bool:
+        """Supabase/JWTs are base64url JSON headers → start with eyJ."""
+        return bool(val) and val.startswith("eyJ")
+
+    @staticmethod
     def _session_token() -> Optional[str]:
         """
-        Optional Pro session JWT for /darkpools/* (Authorization Bearer).
-        Prefer AXLFI_SESSION_COOKIE; fall back to AXLFI_PRO_COOKIE.
-        Empty / unset → no Authorization header (bare requests stay paywalled).
+        Resolve Pro auth secret for /darkpools/* and other Pro routes.
+
+        Prefer AXLFI_ACCESS_TOKEN (cleanest name), then AXLFI_SESSION_COOKIE,
+        then AXLFI_PRO_COOKIE — so the existing Cloud Env JWT inject keeps working.
+        Empty / unset → no Pro auth headers (bare requests stay paywalled).
         Never log or return this value to callers that print headers wholesale.
         """
-        for key in ("AXLFI_SESSION_COOKIE", "AXLFI_PRO_COOKIE"):
-            val = (os.environ.get(key) or "").strip()
+        for key in ("AXLFI_ACCESS_TOKEN", "AXLFI_SESSION_COOKIE", "AXLFI_PRO_COOKIE"):
+            val = StockgridClient._normalize_auth_secret(os.environ.get(key) or "")
             if val:
-                # Strip accidental "Bearer " prefix if operator pasted a full header value
-                if val.lower().startswith("bearer "):
-                    val = val[7:].strip()
-                if val:
-                    return val
+                return val
         return None
 
     # Back-compat alias for tests / callers that still name it cookie
     _session_cookie = _session_token
 
     def _request_headers(self) -> Dict[str, str]:
-        """Browser headers + Authorization Bearer when Pro JWT env is set.
+        """Browser headers + Pro auth.
 
-        AXLFI Pro APIs require Authorization: Bearer <Supabase JWT>.
-        Cookie-only requests return 403 "needs a Pro plan".
+        JWT secrets (value starts with eyJ, incl. JWT stuffed into
+        AXLFI_SESSION_COOKIE) → Authorization: Bearer <token>.
+        True cookie strings → Cookie header.
+        AXLFI Pro darkpools require Bearer JWT; Cookie-only JWT → 403 Pro wall.
         """
         headers = dict(self.HEADERS)
-        token = self._session_token()
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
+        secret = self._session_token()
+        if not secret:
+            return headers
+        if self._is_jwt_secret(secret):
+            headers["Authorization"] = f"Bearer {secret}"
+        else:
+            headers["Cookie"] = secret
         return headers
 
     def _is_cached(self, key: str) -> bool:
