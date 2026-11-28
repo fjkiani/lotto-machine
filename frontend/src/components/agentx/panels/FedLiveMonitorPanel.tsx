@@ -98,17 +98,34 @@ export function FedLiveMonitorPanel({ data, loading }: Props) {
                     <span className="text-lg">🏦</span>
                     <h3 className="card-title text-base">Fed Watch Monitor</h3>
                 </div>
-                <span style={{
-                    fontSize: '0.6875rem',
-                    padding: '0.125rem 0.5rem',
-                    borderRadius: '9999px',
-                    background: 'rgba(96, 165, 250, 0.15)',
-                    color: '#60a5fa',
-                    border: '1px solid rgba(96, 165, 250, 0.3)',
-                    fontWeight: 600,
-                }}>
-                    ⚡ LIVE · {data.engine_source || data.source || 'futures'}
-                </span>
+                {/* Prominent badge for CME FedWatch Realtime API source */}
+                {(data.source === 'cme_fedwatch_realtime_api' || data.engine_source === 'cme_fedwatch_realtime_api') ? (
+                    <span style={{
+                        fontSize: '0.6875rem',
+                        padding: '0.25rem 0.75rem',
+                        borderRadius: '9999px',
+                        background: 'linear-gradient(135deg, rgba(34,197,94,0.25), rgba(16,185,129,0.15))',
+                        color: '#22c55e',
+                        border: '1px solid rgba(34,197,94,0.5)',
+                        fontWeight: 700,
+                        boxShadow: '0 0 10px rgba(34,197,94,0.3)',
+                        animation: 'pulse 2s infinite',
+                    }}>
+                        🟢 LIVE · CME FEDWATCH REALTIME
+                    </span>
+                ) : (
+                    <span style={{
+                        fontSize: '0.6875rem',
+                        padding: '0.125rem 0.5rem',
+                        borderRadius: '9999px',
+                        background: 'rgba(96, 165, 250, 0.15)',
+                        color: '#60a5fa',
+                        border: '1px solid rgba(96, 165, 250, 0.3)',
+                        fontWeight: 600,
+                    }}>
+                        ⚡ LIVE · {data.engine_source || data.source || 'futures'}
+                    </span>
+                )}
             </div>
 
             {/* Current Rate + Next FOMC */}

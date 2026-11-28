@@ -81,10 +81,65 @@ async def get_signals():
 
 @router.get("/regime")
 async def get_regime():
-    """Market regime / VIX climax tier (Tier 1-4)."""
+    """
+    Market regime / VIX climax tier (Tier 1-4).
+    
+    Returns clean regime data with VIX level and tier classification.
+    Falls back to computed regime if Stockgrid unavailable.
+    """
     def _run():
-        regime = _get_client().get_volatility_regime()
-        return {"regime": regime, "as_of": datetime.now().isoformat()}
+        client = _get_client()
+        regime = client.get_volatility_regime()
+        
+        # If Stockgrid returns None, compute from VIX
+        if regime is None:
+            try:
+                import yfinance as yf
+                vix_data = yf.Ticker("^VIX").history(period="1d")
+                if not vix_data.empty:
+                    vix_level = float(vix_data["Close"].iloc[-1])
+                    # Compute tier from VIX level
+                    if vix_level < 15:
+                        tier = 1
+                        label = "LOW_VOL"
+                    elif vix_level < 20:
+                        tier = 2
+                        label = "NORMAL"
+                    elif vix_level < 28:
+                        tier = 3
+                        label = "ELEVATED"
+                    else:
+                        tier = 4
+                        label = "HIGH_VOL"
+                    
+                    return {
+                        "regime": {
+                            "tier": tier,
+                            "label": label,
+                            "vix_level": round(vix_level, 2),
+                            "source": "yfinance_fallback",
+                        },
+                        "as_of": datetime.now().isoformat(),
+                    }
+            except Exception as vix_e:
+                logger.warning(f"VIX fallback failed: {vix_e}")
+        
+        # Return Stockgrid regime if available
+        if regime is not None:
+            # Normalize regime to dict if it's a string
+            if isinstance(regime, str):
+                regime = {"tier": regime, "label": regime, "source": "stockgrid"}
+            elif isinstance(regime, dict) and "source" not in regime:
+                regime["source"] = "stockgrid"
+            
+            return {"regime": regime, "as_of": datetime.now().isoformat()}
+        
+        # Last resort: return unknown
+        return {
+            "regime": {"tier": 0, "label": "UNKNOWN", "source": "unavailable"},
+            "as_of": datetime.now().isoformat(),
+        }
+    
     return _safe_call(_run, "Regime")
 
 

@@ -33,6 +33,26 @@ def api_snapshots(
     since: Optional[str] = Query(None, description="ISO datetime lower bound"),
     symbol: Optional[str] = Query(None),
 ):
-    from backend.app.signals.canonical_state import list_snapshots
-
-    return list_snapshots(limit=limit, since=since, symbol=symbol)
+    """
+    GET /api/snapshots — paginated canonical kill chain snapshots.
+    
+    Returns historical snapshots with fallback to empty list if DB unavailable.
+    """
+    from datetime import datetime
+    
+    try:
+        from backend.app.signals.canonical_state import list_snapshots
+        result = list_snapshots(limit=limit, since=since, symbol=symbol)
+        result["timestamp"] = datetime.utcnow().isoformat() + "Z"
+        return result
+    except Exception as e:
+        logger.warning(f"Snapshots fetch failed: {e} — returning empty fallback")
+        return {
+            "snapshots": [],
+            "count": 0,
+            "oldest": None,
+            "newest": None,
+            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "fallback": True,
+            "error": str(e),
+        }
