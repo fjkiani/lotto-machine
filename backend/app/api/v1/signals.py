@@ -615,7 +615,7 @@ def get_signals(
             synth_row = _safe_fetch_value(
                 "SignalBrain",
                 lambda: fetch_synthesis_master(list(all_signals)),
-                timeout=20,
+                timeout=8,
                 default=None,
             )
         all_signals = prepend_synthesis(all_signals, synth_row if isinstance(synth_row, dict) else None)

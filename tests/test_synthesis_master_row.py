@@ -73,6 +73,46 @@ def test_prepend_none_leaves_stack():
     assert prepend_synthesis(raw, None) == raw
 
 
+def test_fetch_clusters_stack_without_calling_yahoo(monkeypatch):
+    import yfinance
+
+    def _boom(*_a, **_k):
+        raise AssertionError("yfinance must not run inside the signals request")
+
+    monkeypatch.setattr(yfinance, "Ticker", _boom)
+    from backend.app.signals.sources import synthesis_source as src
+
+    src._CACHE["row"] = None
+    src._CACHE["key"] = ""
+    src._CACHE["ts"] = 0.0
+    row = src.fetch_synthesis_master(
+        [
+            {
+                "symbol": "SPY",
+                "source": "AlertDB",
+                "action": "SHORT",
+                "entry_price": 728.32,
+                "stop_price": 733.0,
+                "target_price": 720.0,
+            },
+            {
+                "symbol": "QQQ",
+                "source": "AlertDB",
+                "action": "SHORT",
+                "entry_price": 650.76,
+                "stop_price": 655.0,
+                "target_price": 640.0,
+            },
+        ]
+    )
+    assert row is not None
+    assert row["source"] == "SignalBrain"
+    assert row["type"] == "SYNTHESIS"
+    assert row["is_master"] is True
+    assert row["symbol"] in {"SPY", "QQQ"}
+    assert row["action"] in {"LONG", "SHORT", "WATCH", "AVOID"}
+
+
 def test_missing_recommendation_returns_none():
     result = _result()
     result.recommendation = None

@@ -157,8 +157,25 @@ def prepend_synthesis(signals: List[dict], row: Optional[dict]) -> List[dict]:
     return [pinned, *rest]
 
 
+def _session_bucket(now: datetime):
+    """Weekend and after 16:00 local are after-hours. No market-data call."""
+    from live_monitoring.agents.signal_brain.models import TimeOfDay
+
+    if now.weekday() >= 5 or now.hour >= 16 or now.hour < 9:
+        return TimeOfDay.AFTER_HOURS
+    if now.hour < 12:
+        return TimeOfDay.MORNING
+    return TimeOfDay.AFTERNOON
+
+
 def fetch_synthesis_master(signals: List[dict]) -> Optional[dict]:
-    """Run SignalBrainEngine once per 5 minutes for this stack fingerprint."""
+    """Cluster the current stack into one row.
+
+    Uses SignalBrainEngine's clusterer, cross-asset check, confluence scorer,
+    and synthesizer. Does not call analyze(), because that pulls 1-minute
+    Yahoo history inside ContextEnricher and blows the request budget on Render.
+    Prices and levels come from the rows already in the feed.
+    """
     key = "|".join(
         f"{s.get('symbol')}:{s.get('action')}:{s.get('entry_price')}"
         for s in (signals or [])[:12]
@@ -169,18 +186,36 @@ def fetch_synthesis_master(signals: List[dict]) -> Optional[dict]:
     if isinstance(cached, dict) and _CACHE.get("key") == key and (now - float(_CACHE.get("ts") or 0)) < _TTL_SEC:
         return dict(cached)
 
+    spy_px = _price_from_signals(signals, "SPY")
+    qqq_px = _price_from_signals(signals, "QQQ")
+    if spy_px <= 0 and qqq_px <= 0:
+        return None
+
     try:
         from live_monitoring.agents.signal_brain import SignalBrainEngine
+        from live_monitoring.agents.signal_brain.models import MarketContext
 
         brain = SignalBrainEngine()
-        result = brain.analyze(
-            spy_levels=_levels_from_signals(signals, "SPY"),
-            qqq_levels=_levels_from_signals(signals, "QQQ"),
-            spy_price=_price_from_signals(signals, "SPY"),
-            qqq_price=_price_from_signals(signals, "QQQ"),
+        stamp = datetime.now(timezone.utc)
+        context = MarketContext(
+            timestamp=stamp,
+            time_of_day=_session_bucket(datetime.now()),
+            spy_price=spy_px,
+            qqq_price=qqq_px,
             fed_sentiment="NEUTRAL",
             trump_risk="LOW",
         )
+        spy_supports, spy_res = brain.clusterer.cluster_levels(
+            _levels_from_signals(signals, "SPY"), spy_px or qqq_px, "SPY"
+        )
+        qqq_supports, qqq_res = brain.clusterer.cluster_levels(
+            _levels_from_signals(signals, "QQQ"), qqq_px or spy_px, "QQQ"
+        )
+        spy_state = brain._build_state("SPY", spy_px or qqq_px, spy_supports, spy_res)
+        qqq_state = brain._build_state("QQQ", qqq_px or spy_px, qqq_supports, qqq_res)
+        cross = brain.cross_asset_analyzer.analyze(spy_state, qqq_state)
+        confluence = brain.confluence_scorer.calculate(spy_state, qqq_state, context, cross)
+        result = brain.synthesizer.synthesize(spy_state, qqq_state, context, confluence, cross)
         row = row_from_synthesis(result)
     except Exception as exc:
         logger.warning("SignalBrain master row failed: %s", exc)
