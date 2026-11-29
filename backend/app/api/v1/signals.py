@@ -715,7 +715,7 @@ def get_signals(
                 )
             _signals_cache[cache_key] = {
                 "data": result,
-                "expires": _now + SIGNALS_CACHE_TTL,
+                "expires": _now + (SIGNALS_CACHE_TTL if result.get("count") else 15),
             }
             logger.debug(
                 f"signals cache STORED ({cache_key}) size={len(_signals_cache)}"

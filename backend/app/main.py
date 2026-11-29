@@ -1057,6 +1057,13 @@ def _compute_kill_shots_payload():
         from backend.app.signals.signal_schema import SignalResult
         from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 
+        class _Pool(ThreadPoolExecutor):
+            """Do not wait for timed-out scorer threads. shutdown(wait=True) was freezing the API."""
+
+            def __exit__(self, exc_type, exc, tb):
+                self.shutdown(wait=False, cancel_futures=True)
+                return False
+
         SCORER_TIMEOUT = 8  # seconds — per scorer
 
         def _safe_eval(name, fn):
@@ -1086,7 +1093,7 @@ def _compute_kill_shots_payload():
         # Evaluate — all 5 scorers in parallel (max 8s each)
         # FED_DP and COMBINED have soft dependencies but can run with defaults
         # and be re-evaluated if needed — the data they need is in layers after aggregation
-        with ThreadPoolExecutor(max_workers=10) as _par_pool:
+        with _Pool(max_workers=10) as _par_pool:
             _brain_fut    = _par_pool.submit(lambda: _safe_eval("BRAIN", lambda: BrainScorer().evaluate()))
             _cot_fut      = _par_pool.submit(lambda: _safe_eval("COT", lambda: CotScorer().evaluate(symbol="ES")))
             _gex_fut      = _par_pool.submit(lambda: _safe_eval("GEX", lambda: GexScorer().evaluate(cot_boost=0)))
@@ -1166,7 +1173,7 @@ def _compute_kill_shots_payload():
             _sg = _SG(cache_ttl=300)
             return _sg.get_option_walls("SPY")
 
-        with _EnrichPool(max_workers=5) as _ep:
+        with _Pool(max_workers=5) as _ep:
             _axlfi_f  = _ep.submit(_fetch_axlfi_walls)
             _fed_f    = _ep.submit(_fetch_fed_calendar)
             _spot_f   = _ep.submit(_fetch_spy_spot)
