@@ -2,18 +2,15 @@
 OpenRouter Multi-LLM Client
 ============================
 Single entry point for all LLM calls in the graph pipeline.
-Routes to the right free model based on role.
+Routes every role to the working OpenRouter model.
 
 Transport is provider-agnostic (LLM_PROVIDER=openrouter|grok) via
 backend.app.graph.llm_client. OpenRouter streams through @openrouter/sdk.
 Grok uses the xAI chat completions API. Call sites keep passing messages.
+A per-call provider override is forwarded to llm_client.complete_chat.
 
-Model assignments (verified available 2026-05-23):
-  MACRO node      → nvidia/nemotron-3-super-120b-a12b:free  (120B MoE, strong reasoning)
-  FLOW node       → nvidia/nemotron-3-super-120b-a12b:free  (120B — structured data)
-  REGIME node     → nvidia/nemotron-3-super-120b-a12b:free  (fast classification)
-  SYNTHESIS node  → nvidia/nemotron-3-super-120b-a12b:free  (MoE synthesis)
-  QUICK / EXPLAIN → nvidia/nemotron-3-super-120b-a12b:free  (fast, free)
+Working model: baidu/ernie-5.5-flash-preview:free
+A legacy nvidia/nemotron-3-super-120b-a12b:free id is remapped there by resolve_model.
 """
 import os
 import json
@@ -23,22 +20,24 @@ import time
 import re
 from typing import Optional, Dict, Any
 
+from backend.app.graph.llm_client import OPENROUTER_MODEL
+
 logger = logging.getLogger(__name__)
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-# Primary model — NVIDIA Nemotron 3 Super 120B (free tier, OpenRouter)
+# Legacy id. llm_client.resolve_model remaps this exact string to OPENROUTER_MODEL.
 NEMOTRON_MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
 
-# Model role registry — all roles route to Nemotron (free, 120B, strong reasoning)
+# Model role registry — every role uses the working OpenRouter model.
 MODEL_REGISTRY = {
-    "macro":     NEMOTRON_MODEL,
-    "flow":      NEMOTRON_MODEL,
-    "regime":    NEMOTRON_MODEL,
-    "synthesis": NEMOTRON_MODEL,
-    "quick":     NEMOTRON_MODEL,
-    "explain":   NEMOTRON_MODEL,
+    "macro":     OPENROUTER_MODEL,
+    "flow":      OPENROUTER_MODEL,
+    "regime":    OPENROUTER_MODEL,
+    "synthesis": OPENROUTER_MODEL,
+    "quick":     OPENROUTER_MODEL,
+    "explain":   OPENROUTER_MODEL,
 }
 
 # In-memory response cache (prompt_hash → {content, expires})
@@ -58,12 +57,13 @@ def _dispatch_llm(
     max_tokens: int,
     timeout: float,
     response_format: Optional[Dict] = None,
+    provider: Optional[str] = None,
 ) -> Optional[str]:
     """Provider switch. Returns content string or None on failure."""
     from backend.app.graph.llm_client import complete_chat, provider_configured, active_provider
 
-    if not provider_configured():
-        logger.warning("%s API key not set — LLM call skipped", active_provider())
+    if not provider_configured(provider):
+        logger.warning("%s API key not set — LLM call skipped", active_provider(provider))
         return None
     result = complete_chat(
         messages=messages,
@@ -71,6 +71,7 @@ def _dispatch_llm(
         max_tokens=max_tokens,
         timeout=timeout,
         response_format=response_format,
+        provider=provider,
     )
     content = (result.get("content") or "").strip()
     if content and not result.get("error"):
@@ -84,12 +85,13 @@ def _openrouter_post(
     max_tokens: int,
     timeout: int,
     response_format: Optional[Dict] = None,
+    provider: Optional[str] = None,
 ) -> Optional[str]:
     """
     LLM completion for sync callers (oracle agents, explainer, savage LLM).
-    Vendor comes from LLM_PROVIDER, not from this function name.
+    Vendor comes from LLM_PROVIDER or the per-call provider override.
     """
-    return _dispatch_llm(messages, model, max_tokens, timeout, response_format)
+    return _dispatch_llm(messages, model, max_tokens, timeout, response_format, provider)
 
 
 async def _openrouter_post_async(
@@ -98,6 +100,7 @@ async def _openrouter_post_async(
     max_tokens: int,
     timeout: float,
     response_format: Optional[Dict] = None,
+    provider: Optional[str] = None,
 ) -> Optional[str]:
     """Async wrapper for FastAPI oracle / kill-chain briefing endpoints."""
     import asyncio
@@ -109,6 +112,7 @@ async def _openrouter_post_async(
         max_tokens,
         timeout,
         response_format,
+        provider,
     )
 
 
@@ -122,11 +126,11 @@ def call_openrouter(
     use_cache: bool = True,
 ) -> Dict[str, Any]:
     """
-    Call OpenRouter with automatic model selection by role.
-    All roles route to nvidia/nemotron-3-super-120b-a12b:free.
+    Call the working LLM with automatic model selection by role.
+    All roles route to the OpenRouter default (baidu/ernie-5.5-flash-preview:free).
     Returns: {"content": str, "model": str, "source": "openrouter"|"cache"|"error"}
     """
-    resolved_model = model or MODEL_REGISTRY.get(role, NEMOTRON_MODEL)
+    resolved_model = model or MODEL_REGISTRY.get(role, OPENROUTER_MODEL)
 
     # Cache check
     if use_cache:

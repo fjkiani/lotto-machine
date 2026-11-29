@@ -14,7 +14,7 @@ import json
 import hashlib
 import time
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 from typing import Optional, List, Any
 import logging
@@ -25,7 +25,13 @@ router = APIRouter()
 
 # LLM routing via OpenRouter (Nemotron 120B free)
 from backend.app.graph.openrouter_client import _openrouter_post_async, NEMOTRON_MODEL
-from backend.app.graph.llm_client import active_provider, last_completion, provider_configured
+from backend.app.graph.llm_client import (
+    GROK_MODEL,
+    OPENROUTER_MODEL,
+    active_provider,
+    last_completion,
+    provider_configured,
+)
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 
 
@@ -159,6 +165,7 @@ class OracleRequest(BaseModel):
     slug:    Optional[str] = None
     kill_chain_snapshot: Optional[KillChainSnapshot] = None
     oracle_sections: Optional[OracleSections] = None
+    provider: Optional[str] = None
 
 # ── Unified brief request ─────────────────────────────────────────────────────
 
@@ -883,17 +890,23 @@ def _build_fallback_prompt(req: OracleRequest) -> str:
 
 
 @router.post("/oracle/analyze")
-async def oracle_analyze(req: OracleRequest):
-    """Per-signal KC drill-down. Preserved for KillChainDashboard dev/fallback use."""
-    if not provider_configured():
+async def oracle_analyze(req: OracleRequest, request: Request):
+    """Per-signal KC drill-down. Preserved for KillChainDashboard dev/fallback use.
+
+    provider=openrouter (query or body) forces the working OpenRouter model.
+    """
+    chosen = (request.query_params.get("provider") or req.provider or "").strip() or None
+    effective = active_provider(chosen)
+    if not provider_configured(effective):
         return {
-            "analysis": f"ORACLE_UPLINK_FAILURE: {active_provider()} API key not configured on server.",
+            "analysis": f"ORACLE_UPLINK_FAILURE: {effective} API key not configured on server.",
             "error": True,
-            "provider": active_provider(),
+            "provider": effective,
             "model": None,
         }
 
     user_prompt = _build_kc_prompt(req) if req.kill_chain_snapshot else _build_fallback_prompt(req)
+    model = GROK_MODEL if effective == "grok" else OPENROUTER_MODEL
 
     try:
         text = await _openrouter_post_async(
@@ -901,10 +914,11 @@ async def oracle_analyze(req: OracleRequest):
                 {"role": "system", "content": ZO_KC_SYSTEM},
                 {"role": "user",   "content": user_prompt},
             ],
-            model=NEMOTRON_MODEL,
+            model=model,
             max_tokens=1200,
             timeout=90.0,
             response_format={"type": "json_object"},
+            provider=effective,
         )
         text = text or ""
         fields = _llm_fields()
