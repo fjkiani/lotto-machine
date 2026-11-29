@@ -487,6 +487,7 @@ async def _staggered_thread_launcher():
 _alpha_graph_cache: dict = {}  # symbol → {verdict, confidence, thesis, ...}
 _last_kill_shots_result: dict = {}  # cached for autonomous snapshot loop and /kill-shots-live
 _last_kill_shots_at: float = 0.0
+_kill_shots_running: bool = False
 _KILL_SHOTS_TTL_SEC = 120.0
 
 
@@ -993,17 +994,48 @@ async def morning_brief_generate():
 @app.get("/kill-shots-live")
 async def kill_shots_live():
     """
-    LIVE Kill Shots Divergence Score — Modular
-    Orchestrates the 5 core scorers (Brain, COT, GEX, Fed/DP, Combined).
-
-    A payload under 120s old is returned as-is. The pulse bar hits this on every
-    page, and a cold compute is 15–20s. Do not make the terminal wait for that twice.
+    Pulse bar and Signal Chain read this on every page.
+    A fresh payload is returned immediately. A cold compute runs off the event
+    loop so it cannot freeze /signals and the rest of the terminal.
     """
+    import threading
+    import time as _time
+    global _kill_shots_running
+    now = _time.time()
+    fresh = bool(
+        _last_kill_shots_result
+        and _last_kill_shots_at
+        and (now - _last_kill_shots_at) < _KILL_SHOTS_TTL_SEC
+    )
+    if fresh:
+        return _last_kill_shots_result
+    if not _kill_shots_running:
+        _kill_shots_running = True
+
+        def _bg() -> None:
+            global _kill_shots_running
+            try:
+                _compute_kill_shots_payload()
+            except Exception as exc:
+                logger.error("kill-shots background compute failed: %s", exc)
+            finally:
+                _kill_shots_running = False
+
+        threading.Thread(target=_bg, name="kill-shots-live", daemon=True).start()
+    if _last_kill_shots_result:
+        return _last_kill_shots_result
+    return {
+        "warming": True,
+        "verdict": None,
+        "reconciled_verdict": None,
+        "layers": {},
+    }
+
+
+def _compute_kill_shots_payload():
+    """Heavy scorer fan-out. Never call this on the request thread."""
     import time as _time
     global _last_kill_shots_result, _last_kill_shots_at
-    _now = _time.time()
-    if _last_kill_shots_result and _last_kill_shots_at and (_now - _last_kill_shots_at) < _KILL_SHOTS_TTL_SEC:
-        return _last_kill_shots_result
     try:
         score = 0
         layers = {}
