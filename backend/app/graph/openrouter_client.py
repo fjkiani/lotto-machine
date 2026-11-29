@@ -4,10 +4,12 @@ OpenRouter Multi-LLM Client
 Single entry point for all LLM calls in the graph pipeline.
 Routes every role to the working OpenRouter model.
 
-Transport is provider-agnostic (LLM_PROVIDER=openrouter|grok) via
-backend.app.graph.llm_client. OpenRouter streams through @openrouter/sdk.
-Grok uses the xAI chat completions API. Call sites keep passing messages.
-A per-call provider override is forwarded to llm_client.complete_chat.
+Transport is provider-agnostic (LLM_PROVIDER=gemini|openrouter|grok) via
+backend.app.graph.llm_client. Gemini is the default and calls the
+Generative Language API. OpenRouter still streams through @openrouter/sdk.
+Grok still uses the xAI chat completions API. Call sites keep passing messages.
+A per-call provider override and optional Gemini tier are forwarded to
+llm_client.complete_chat.
 
 Working model: baidu/ernie-5.5-flash-preview:free
 A legacy nvidia/nemotron-3-super-120b-a12b:free id is remapped there by resolve_model.
@@ -58,6 +60,7 @@ def _dispatch_llm(
     timeout: float,
     response_format: Optional[Dict] = None,
     provider: Optional[str] = None,
+    tier: Optional[str] = None,
 ) -> Optional[str]:
     """Provider switch. Returns content string or None on failure."""
     from backend.app.graph.llm_client import complete_chat, provider_configured, active_provider
@@ -72,6 +75,7 @@ def _dispatch_llm(
         timeout=timeout,
         response_format=response_format,
         provider=provider,
+        tier=tier,
     )
     content = (result.get("content") or "").strip()
     if content and not result.get("error"):
@@ -86,12 +90,13 @@ def _openrouter_post(
     timeout: int,
     response_format: Optional[Dict] = None,
     provider: Optional[str] = None,
+    tier: Optional[str] = None,
 ) -> Optional[str]:
     """
     LLM completion for sync callers (oracle agents, explainer, savage LLM).
     Vendor comes from LLM_PROVIDER or the per-call provider override.
     """
-    return _dispatch_llm(messages, model, max_tokens, timeout, response_format, provider)
+    return _dispatch_llm(messages, model, max_tokens, timeout, response_format, provider, tier)
 
 
 async def _openrouter_post_async(
@@ -101,6 +106,7 @@ async def _openrouter_post_async(
     timeout: float,
     response_format: Optional[Dict] = None,
     provider: Optional[str] = None,
+    tier: Optional[str] = None,
 ) -> Optional[str]:
     """Async wrapper for FastAPI oracle / kill-chain briefing endpoints."""
     import asyncio
@@ -113,6 +119,7 @@ async def _openrouter_post_async(
         timeout,
         response_format,
         provider,
+        tier,
     )
 
 

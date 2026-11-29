@@ -742,8 +742,11 @@ async def list_models():
             "llm_provider": active_provider(),
             "provider_configured": provider_configured(),
             "resolved_model": resolve_model(None),
+            "gemini_mid": resolve_model(provider="gemini", tier="mid"),
+            "gemini_top": resolve_model(provider="gemini", tier="top"),
             "model_registry": MODEL_REGISTRY,
             "openrouter": bool(os.getenv("OPENROUTER_API_KEY")),
+            "gemini": bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")),
             "timestamp": datetime.now().isoformat(),
         }
     except Exception as e:

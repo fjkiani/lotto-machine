@@ -29,6 +29,7 @@ from backend.app.graph.llm_client import (
     GROK_MODEL,
     OPENROUTER_MODEL,
     active_provider,
+    decide_buy_sell,
     last_completion,
     provider_configured,
 )
@@ -41,6 +42,7 @@ def _llm_fields() -> dict:
     return {
         "provider": meta.get("provider") or active_provider(),
         "model": meta.get("model"),
+        "tier": meta.get("tier"),
     }
 
 # ── In-memory oracle cache (hash → {result, cached_until}) ────────────────────
@@ -166,6 +168,7 @@ class OracleRequest(BaseModel):
     kill_chain_snapshot: Optional[KillChainSnapshot] = None
     oracle_sections: Optional[OracleSections] = None
     provider: Optional[str] = None
+    tier: Optional[str] = None
 
 # ── Unified brief request ─────────────────────────────────────────────────────
 
@@ -889,20 +892,79 @@ def _build_fallback_prompt(req: OracleRequest) -> str:
     ])
 
 
+def _decision_fixture(req: OracleRequest) -> dict:
+    """Compact buy/sell fixture. Defaults to SPY under the call wall with kill-chain WATCH."""
+    fixture = {
+        "symbol": "SPY",
+        "spot_vs_call_wall": "below",
+        "kill_chain": "WATCH",
+        "note": "SPY is trading below the call wall. Kill-chain verdict is WATCH.",
+    }
+    if req.title:
+        fixture["title"] = req.title
+    if req.meaning:
+        fixture["meaning"] = req.meaning
+    if req.action:
+        fixture["clicked_action"] = req.action
+    if req.status:
+        fixture["status"] = req.status
+    kc = req.kill_chain_snapshot
+    if kc is not None:
+        fixture["kill_chain"] = kc.verdict or fixture["kill_chain"]
+        fixture["kill_chain_snapshot"] = kc.model_dump()
+        if kc.spy_spot is not None:
+            fixture["spy_spot"] = kc.spy_spot
+    return fixture
+
+
 @router.post("/oracle/analyze")
 async def oracle_analyze(req: OracleRequest, request: Request):
     """Per-signal KC drill-down. Preserved for KillChainDashboard dev/fallback use.
 
-    provider=openrouter (query or body) forces the working OpenRouter model.
+    provider=gemini|openrouter|grok (query or body). Gemini is the default.
+    tier=mid|top (query or JSON) selects the Gemini model. OpenRouter stays on its own model.
     """
     chosen = (request.query_params.get("provider") or req.provider or "").strip() or None
     effective = active_provider(chosen)
+    tier = (request.query_params.get("tier") or req.tier or "mid").strip() or "mid"
     if not provider_configured(effective):
         return {
             "analysis": f"ORACLE_UPLINK_FAILURE: {effective} API key not configured on server.",
             "error": True,
             "provider": effective,
             "model": None,
+            "tier": tier if effective == "gemini" else None,
+        }
+
+    if effective == "gemini":
+        import asyncio
+
+        decision = await asyncio.to_thread(
+            decide_buy_sell,
+            _decision_fixture(req),
+            tier,
+            "gemini",
+        )
+        action = decision.get("action") or ""
+        sentence = decision.get("sentence") or ""
+        ok = action in ("LONG", "SHORT", "WATCH") and not decision.get("error")
+        return {
+            "analysis": sentence,
+            "decision": {
+                "action": action,
+                "sentence": sentence,
+                "model": decision.get("model"),
+                "tier": decision.get("tier"),
+            },
+            "action": action,
+            "sentence": sentence,
+            "error": not ok,
+            "mode": "decision",
+            "provider": "gemini",
+            "model": decision.get("model"),
+            "tier": decision.get("tier"),
+            "status": decision.get("status"),
+            "upstream_error": decision.get("error"),
         }
 
     user_prompt = _build_kc_prompt(req) if req.kill_chain_snapshot else _build_fallback_prompt(req)
