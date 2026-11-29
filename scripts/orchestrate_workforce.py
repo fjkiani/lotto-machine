@@ -122,9 +122,9 @@ def cmd_spawn_cursor(args: argparse.Namespace) -> int:
     opts = AgentOptions(api_key=api_key, model=args.model, cloud=cloud_opts)
     agent = Agent.create(opts)
     try:
-        agent_id = agent.agent_id
         run = agent.send(prompt)
         run_id = run.id
+        agent_id = agent.agent_id
     finally:
         agent.close()
 
@@ -208,32 +208,41 @@ def cmd_register_phylo(args: argparse.Namespace) -> int:
 
 
 def _poll_cursor_worker(w: Dict[str, Any], api_key: str) -> Dict[str, Any]:
-    from cursor_sdk import CursorClient, SDKAssistantMessage, TextBlock
+    import subprocess
+    from cursor_sdk import CursorClient
 
     os.environ["CURSOR_API_KEY"] = api_key
     agent_id = w["agent_id"]
-    run_id = w.get("run_id")
+    short_suffix = agent_id.rsplit("-", 1)[-1]
     out = dict(w)
     try:
         with CursorClient.launch_bridge(workspace=str(REPO_ROOT)) as client:
             info = client.agents.get(agent_id)
             out["agent_summary"] = getattr(info, "summary", None) or getattr(info, "name", None)
             out["last_modified"] = str(getattr(info, "last_modified", ""))
-            if run_id:
-                run = client.agents.get_run(run_id, runtime="cloud", agent_id=agent_id)
-                snap = run.snapshot() if hasattr(run, "snapshot") else None
-                if snap is not None:
-                    out["status"] = str(getattr(snap, "status", out.get("status") or "unknown")).lower()
-                    git_info = getattr(snap, "git", None)
-                    if git_info is not None:
-                        out["branch"] = getattr(git_info, "branch", None)
-                        out["pr_url"] = getattr(git_info, "pr_url", None)
-                    res_text = getattr(snap, "result", None) or ""
-                    if res_text:
-                        out["final_text_tail"] = _redact(str(res_text)[-900:])
-                        out["sandbag_flags"] = detect_sandbagging(str(res_text))
-                elif hasattr(run, "status"):
-                    out["status"] = str(getattr(run, "status")).lower()
+            out["poll_error"] = None
+            out.pop("run_note", None)
+        # Non-blocking GitHub PR & remote branch check for this cloud agent suffix
+        pr_proc = subprocess.run(
+            ["gh", "pr", "list", "--limit", "10", "--json", "number,title,state,headRefName,url,updatedAt"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if pr_proc.returncode == 0 and pr_proc.stdout.strip():
+            prs = json.loads(pr_proc.stdout)
+            for pr in prs:
+                head = pr.get("headRefName") or ""
+                if short_suffix in head or w["name"].replace("_", "-") in head:
+                    out["branch"] = head
+                    out["pr_url"] = pr.get("url")
+                    out["pr_number"] = pr.get("number")
+                    out["pr_updated_at"] = pr.get("updatedAt")
+                    # Mark completed_pr_ready only if PR updated AFTER latest wave dispatch
+                    if pr.get("updatedAt", "") > out.get("updated_at", out.get("spawned_at", "")):
+                        out["status"] = "pr_updated_ready_for_audit"
+                    break
     except Exception as exc:
         out["poll_error"] = _redact(str(exc))[:300]
     return out
