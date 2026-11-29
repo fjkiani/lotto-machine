@@ -94,16 +94,16 @@ export function GlobalPulseBar() {
           }
         }
 
-        setPulse({
+        setPulse(prev => ({
           quotes,
-          regimeLabel: regRes?.current?.label,
-          regimeLevel: regRes?.current?.level,
-          fomcLabel: nextMtg?.label,
-          fomcMove,
-          fomcHawkish,
-          kcVerdict: kcRes?.reconciled_verdict || kcRes?.verdict,
-          signalCount: typeof sigRes?.count === 'number' ? sigRes.count : undefined,
-        });
+          regimeLabel: regRes?.current?.label ?? prev.regimeLabel,
+          regimeLevel: regRes?.current?.level ?? prev.regimeLevel,
+          fomcLabel: nextMtg?.label ?? prev.fomcLabel,
+          fomcMove: fomcMove ?? prev.fomcMove,
+          fomcHawkish: nextMtg ? fomcHawkish : prev.fomcHawkish,
+          kcVerdict: kcRes?.reconciled_verdict || kcRes?.verdict || prev.kcVerdict,
+          signalCount: typeof sigRes?.count === 'number' ? sigRes.count : prev.signalCount,
+        }));
       } finally {
         if (mounted) setLoading(false);
       }

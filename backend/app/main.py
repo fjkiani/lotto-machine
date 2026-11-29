@@ -485,7 +485,9 @@ async def _staggered_thread_launcher():
 
 # ── Alpha Graph result cache (populated by background loop) ──
 _alpha_graph_cache: dict = {}  # symbol → {verdict, confidence, thesis, ...}
-_last_kill_shots_result: dict = {}  # cached for autonomous snapshot loop
+_last_kill_shots_result: dict = {}  # cached for autonomous snapshot loop and /kill-shots-live
+_last_kill_shots_at: float = 0.0
+_KILL_SHOTS_TTL_SEC = 120.0
 
 
 def _compute_regime(layers: dict, kill_chain_result: dict | None) -> str:
@@ -993,7 +995,15 @@ async def kill_shots_live():
     """
     LIVE Kill Shots Divergence Score — Modular
     Orchestrates the 5 core scorers (Brain, COT, GEX, Fed/DP, Combined).
+
+    A payload under 120s old is returned as-is. The pulse bar hits this on every
+    page, and a cold compute is 15–20s. Do not make the terminal wait for that twice.
     """
+    import time as _time
+    global _last_kill_shots_result, _last_kill_shots_at
+    _now = _time.time()
+    if _last_kill_shots_result and _last_kill_shots_at and (_now - _last_kill_shots_at) < _KILL_SHOTS_TTL_SEC:
+        return _last_kill_shots_result
     try:
         score = 0
         layers = {}
@@ -1392,9 +1402,9 @@ async def kill_shots_live():
             'regime': regime,
             'timestamp': now_iso,
         }
-        # Cache for autonomous snapshot loop
-        global _last_kill_shots_result
+        # Cache for autonomous snapshot loop and the next pulse-bar poll
         _last_kill_shots_result = result_payload
+        _last_kill_shots_at = _time.time()
         return result_payload
     except Exception as e:
         logger.error(f"Kill Shots Live Error: {e}")
