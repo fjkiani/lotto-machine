@@ -58,16 +58,17 @@ router = APIRouter()
 # ── Response-level cache (prevents 3+ consumers from each triggering 13s chains)
 _signals_cache = {}  # key → {"data": ..., "expires": timestamp}
 _cache_lock = threading.Lock()
-SIGNALS_CACHE_TTL = 300  # 5 minutes
+SIGNALS_CACHE_TTL = 300  # 5 minutes fresh; stale payload is returned immediately while a refresh runs
+_recompute_flag = threading.local()
 
 ROOT = Path(__file__).resolve().parents[4]
 
 SOURCE_TIMEOUT = 3  # fail fast; keep endpoint responsive under upstream slowness
-KC_TIMEOUT = 12     # allow full compute (COT + brain); fallback to canonical SQLite if still slow
+KC_TIMEOUT = 4      # live compute only when the canonical snapshot is missing
 REGIME_TIMEOUT = 2
 INJECT_ENRICH_TIMEOUT = 2  # TE calendar scrape (keep tight)
-MACRO_INJECT_TIMEOUT = 10  # FRED + Cleveland nowcast — was timing out at 2s every cold inject
-PARALLEL_SOURCES_BUDGET = 26.0  # wall-clock cap for monitor + AlertDB + 8-symbol multi-API dark pool universe
+MACRO_INJECT_TIMEOUT = 2   # FRED nowcast; cached 5 min, do not block the feed
+PARALLEL_SOURCES_BUDGET = 6.0  # monitor + AlertDB + SPY/QQQ dark pool, not the 8-name fanout
 
 # Kill-chain inject: MacroRegimeDetector pulls FRED + Cleveland Fed scrape — cache 5m per process
 _MACRO_REGIME_INJECT_CACHE: dict = {"ts": 0.0, "data": None}
@@ -203,7 +204,8 @@ def _parallel_fetch_sources(
             # Universe pack: SPY+QQQ+1 leaderboard name when no symbol filter
             if symbol:
                 return fetch_darkpool_signals(symbol=symbol, regime_tier=regime_tier)
-            return fetch_darkpool_universe(regime_tier=regime_tier)
+            # Core book only. IWM + leaderboard outliers stay on the Dark Pool tab.
+            return fetch_darkpool_universe(regime_tier=regime_tier, core_only=True)
         except Exception as exc:
             logger.warning(f"DarkPoolTrend parallel: {exc}")
             return []
@@ -457,6 +459,42 @@ def _inject_kill_chain(signals: List[dict], kc: dict) -> List[dict]:
 
 # ── Routes ────────────────────────────────────────────────────────────────────
 
+def _refresh_signals_async(
+    cache_key: str,
+    *,
+    master_only: bool,
+    symbol: Optional[str],
+    signal_type: Optional[str],
+    monitor_bridge: MonitorBridge,
+) -> None:
+    """Recompute one cache key off the request thread. Stale readers do not wait."""
+
+    def _run() -> None:
+        _recompute_flag.on = True
+        try:
+            get_signals(
+                master_only=master_only,
+                symbol=symbol,
+                signal_type=signal_type,
+                monitor_bridge=monitor_bridge,
+            )
+        except Exception as exc:
+            logger.warning("signals stale refresh failed: %s", exc)
+            with _cache_lock:
+                ent = _signals_cache.get(cache_key)
+                if ent:
+                    ent["expires"] = time.time() + 20
+                    ent["refreshing"] = False
+        finally:
+            _recompute_flag.on = False
+            with _cache_lock:
+                ent = _signals_cache.get(cache_key)
+                if ent:
+                    ent["refreshing"] = False
+
+    threading.Thread(target=_run, name="signals-refresh", daemon=True).start()
+
+
 @router.get("/signals")
 def get_signals(
     master_only: bool = Query(False, description="Only return master signals (75%+ confidence)"),
@@ -468,13 +506,34 @@ def get_signals(
     try:
         # ── Cache check ───────────────────────────────────────────────
         cache_key = f"{symbol}:{signal_type}:{master_only}:{oracle_signal_cache_bump()}"
+        force = bool(getattr(_recompute_flag, "on", False))
+        spawn_refresh = False
+        stale_payload = None
         with _cache_lock:
             entry = _signals_cache.get(cache_key)
-            if entry and time.time() < entry["expires"]:
-                logger.debug(f"signals cache HIT ({cache_key})")
-                data = entry["data"]
-                _finalize_signals_payload(data)
-                return data
+            if entry and not force:
+                if time.time() < entry["expires"]:
+                    logger.debug(f"signals cache HIT ({cache_key})")
+                    data = entry["data"]
+                    _finalize_signals_payload(data)
+                    return data
+                if entry.get("data") is not None:
+                    stale_payload = entry["data"]
+                    if not entry.get("refreshing"):
+                        entry["refreshing"] = True
+                        spawn_refresh = True
+        if spawn_refresh:
+            _refresh_signals_async(
+                cache_key,
+                master_only=master_only,
+                symbol=symbol,
+                signal_type=signal_type,
+                monitor_bridge=monitor_bridge,
+            )
+        if stale_payload is not None and not force:
+            logger.info("signals cache STALE — returning last payload while refresh runs")
+            _finalize_signals_payload(stale_payload)
+            return stale_payload
 
         all_signals: List[dict] = []
 
@@ -547,17 +606,18 @@ def get_signals(
         except Exception as exc:
             logger.warning("Oracle signal bridge failed: %s", exc)
 
-        # Kill Chain: confidence modifier + direction annotation (no new signals)
-        kc = _safe_fetch_value(
-            "KillChain",
-            lambda: compute_kill_chain(),
-            timeout=KC_TIMEOUT,
-            default=None,
-        )
-        if not kc:
-            kc = load_latest_kill_chain_for_inject(max_age_sec=120.0)
-            if kc:
-                logger.warning("Kill chain live compute unavailable — using canonical SQLite snapshot")
+        # Kill Chain modifier. A snapshot under 15 minutes wins so /signals does not
+        # block on a fresh COT + macro compute. Live compute is the cold-disk fallback.
+        kc = load_latest_kill_chain_for_inject(max_age_sec=900.0)
+        if kc:
+            logger.debug("Kill chain inject using canonical snapshot")
+        else:
+            kc = _safe_fetch_value(
+                "KillChain",
+                lambda: compute_kill_chain(),
+                timeout=KC_TIMEOUT,
+                default=None,
+            )
         if kc:
             all_signals = _inject_kill_chain(all_signals, kc)
             if os.getenv("KILL_CHAIN_SCORE_DEBUG"):
@@ -673,8 +733,14 @@ def get_master_signals(
     symbol: Optional[str] = Query(None),
     monitor_bridge: MonitorBridge = Depends(get_monitor_bridge),
 ):
-    """Only signals with confidence >= 75%."""
-    return get_signals(master_only=True, symbol=symbol, monitor_bridge=monitor_bridge)
+    """Master rows from the shared /signals payload. Does not recompute the stack."""
+    payload = get_signals(master_only=False, symbol=symbol, signal_type=None, monitor_bridge=monitor_bridge)
+    rows = [s for s in (payload.get("signals") or []) if s.get("is_master")]
+    out = dict(payload)
+    out["signals"] = rows
+    out["count"] = len(rows)
+    out["master_count"] = len(rows)
+    return out
 
 
 @router.get("/signals/divergence", response_model=DivergenceResponse)

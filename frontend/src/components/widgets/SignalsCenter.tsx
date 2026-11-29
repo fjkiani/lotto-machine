@@ -38,16 +38,16 @@ export function SignalsCenter() {
   const loadSignals = async () => {
     try {
       setLoading(true);
-      const [allRes, masterRes] = await Promise.allSettled([
+      const [allRes] = await Promise.allSettled([
         signalsApi.getAll() as Promise<SignalResponse>,
-        signalsApi.getMaster() as Promise<SignalResponse>
       ]);
 
       if (allRes.status === 'fulfilled') {
-        setSignals(allRes.value?.signals || []);
+        const rows = allRes.value?.signals || [];
+        setSignals(rows);
+        setMasterSignals(rows.filter(s => s.is_master));
         setRegimeTier(allRes.value?.regime_tier ?? 1);
       }
-      if (masterRes.status === 'fulfilled') setMasterSignals(masterRes.value?.signals || []);
       setError(null);
     } catch {
       // Silently fail — signals widget is informational, not critical
