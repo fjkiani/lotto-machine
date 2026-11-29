@@ -736,8 +736,12 @@ async def list_models():
     """Diagnostic: show which OpenRouter models are assigned to which roles."""
     try:
         from backend.app.graph.openrouter_client import MODEL_REGISTRY, OPENROUTER_API_KEY as _OR_KEY
+        from backend.app.graph.llm_client import active_provider, provider_configured, resolve_model
         return {
             "openrouter_configured": bool(_OR_KEY),
+            "llm_provider": active_provider(),
+            "provider_configured": provider_configured(),
+            "resolved_model": resolve_model(None),
             "model_registry": MODEL_REGISTRY,
             "openrouter": bool(os.getenv("OPENROUTER_API_KEY")),
             "timestamp": datetime.now().isoformat(),

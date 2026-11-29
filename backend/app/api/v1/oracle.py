@@ -25,7 +25,17 @@ router = APIRouter()
 
 # LLM routing via OpenRouter (Nemotron 120B free)
 from backend.app.graph.openrouter_client import _openrouter_post_async, NEMOTRON_MODEL
+from backend.app.graph.llm_client import active_provider, last_completion, provider_configured
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+
+
+def _llm_fields() -> dict:
+    """Provider proof attached to oracle responses. Values come from the last completion."""
+    meta = last_completion()
+    return {
+        "provider": meta.get("provider") or active_provider(),
+        "model": meta.get("model"),
+    }
 
 # ── In-memory oracle cache (hash → {result, cached_until}) ────────────────────
 _oracle_cache: dict = {}
@@ -496,11 +506,16 @@ async def oracle_brief(req: BriefOracleRequest):
     """
     import datetime
 
-    if not OPENROUTER_API_KEY:
-        return {**ORACLE_FALLBACK, "generated_at": datetime.datetime.utcnow().isoformat()}
+    if not provider_configured():
+        return {
+            **ORACLE_FALLBACK,
+            "generated_at": datetime.datetime.utcnow().isoformat(),
+            "provider": active_provider(),
+            "model": None,
+        }
 
     oracle_payload = build_oracle_payload(req.brief)
-    cache_key = _payload_hash(oracle_payload)
+    cache_key = _payload_hash({"llm_provider": active_provider(), "payload": oracle_payload})
     now = time.time()
 
     # Return cached result if payload unchanged and within TTL
@@ -554,6 +569,7 @@ async def oracle_brief(req: BriefOracleRequest):
             },
             "generated_at":      generated_at,
             "cached_until":      cached_until,
+            **_llm_fields(),
         }
 
         _oracle_cache[cache_key] = {"result": result, "cached_until": cached_until_ts}
@@ -561,8 +577,12 @@ async def oracle_brief(req: BriefOracleRequest):
 
     except Exception as e:
         import logging
-        logging.getLogger(__name__).error(f"oracle/brief OpenRouter error: {e}", exc_info=True)
-        return {**ORACLE_FALLBACK, "generated_at": datetime.datetime.utcnow().isoformat()}
+        logging.getLogger(__name__).error("oracle/brief LLM error: %s", e, exc_info=True)
+        return {
+            **ORACLE_FALLBACK,
+            "generated_at": datetime.datetime.utcnow().isoformat(),
+            **_llm_fields(),
+        }
 
 
 # ── Event-specific oracle (slug drawer on /exploit) ──────────────────────────
@@ -608,12 +628,14 @@ async def oracle_event_brief(req: EventBriefRequest):
     """
     import datetime
 
-    if not OPENROUTER_API_KEY:
+    if not provider_configured():
         return {
-            "summary": "BRIEFING_ENGINE_OFFLINE: OPENROUTER_API_KEY not configured.",
+            "summary": f"BRIEFING_ENGINE_OFFLINE: {active_provider()} API key not configured.",
             "trade_implication": None,
             "risk_level": "UNKNOWN",
             "confidence": 0.0,
+            "provider": active_provider(),
+            "model": None,
         }
 
     # ── Resolve brief: use caller-supplied or fetch internally ──
@@ -741,7 +763,7 @@ async def oracle_event_brief(req: EventBriefRequest):
     }
 
     # Cache key = event_name + brief derivatives hash (brief changes slowly)
-    cache_key = f"{req.event_name}:{hashlib.md5(json.dumps(context, sort_keys=True, default=str).encode()).hexdigest()}"
+    cache_key = f"{active_provider()}:{req.event_name}:{hashlib.md5(json.dumps(context, sort_keys=True, default=str).encode()).hexdigest()}"
     now = time.time()
     cached = _event_oracle_cache.get(cache_key)
     if cached and cached.get("expires", 0) > now:
@@ -767,10 +789,11 @@ async def oracle_event_brief(req: EventBriefRequest):
         )
         if not raw:
             return {
-                "summary": "BRIEFING_ENGINE_OFFLINE: OpenRouter returned empty response.",
+                "summary": "BRIEFING_ENGINE_OFFLINE: LLM returned empty response.",
                 "trade_implication": None,
                 "risk_level": "UNKNOWN",
                 "confidence": 0.0,
+                **_llm_fields(),
             }
         raw = raw.strip()
     except Exception as exc:
@@ -802,6 +825,7 @@ async def oracle_event_brief(req: EventBriefRequest):
         "risk_level":       parsed.get("risk_level", "UNKNOWN"),
         "confidence":       parsed.get("confidence", 0.0),
         "generated_at":     datetime.datetime.utcnow().isoformat(),
+        **_llm_fields(),
     }
 
     # Cache for 90 seconds (events don't change that fast)
@@ -861,8 +885,13 @@ def _build_fallback_prompt(req: OracleRequest) -> str:
 @router.post("/oracle/analyze")
 async def oracle_analyze(req: OracleRequest):
     """Per-signal KC drill-down. Preserved for KillChainDashboard dev/fallback use."""
-    if not OPENROUTER_API_KEY:
-        return {"analysis": "ORACLE_UPLINK_FAILURE: OPENROUTER_API_KEY not configured on server.", "error": True}
+    if not provider_configured():
+        return {
+            "analysis": f"ORACLE_UPLINK_FAILURE: {active_provider()} API key not configured on server.",
+            "error": True,
+            "provider": active_provider(),
+            "model": None,
+        }
 
     user_prompt = _build_kc_prompt(req) if req.kill_chain_snapshot else _build_fallback_prompt(req)
 
@@ -874,10 +903,11 @@ async def oracle_analyze(req: OracleRequest):
             ],
             model=NEMOTRON_MODEL,
             max_tokens=1200,
-            timeout=20.0,
+            timeout=90.0,
             response_format={"type": "json_object"},
         )
         text = text or ""
+        fields = _llm_fields()
         if text:
             mode = "kill_chain" if req.kill_chain_snapshot else "fallback"
             parsed: dict = {}
@@ -907,10 +937,19 @@ async def oracle_analyze(req: OracleRequest):
                     )
                 except Exception as pe:
                     logger.warning("persist_oracle_signal failed: %s", pe)
-            return {"analysis": text, "parsed": parsed or None, "error": False, "mode": mode}
-        return {"analysis": json.dumps({"audit": f"ORACLE_UPLINK_FAILURE: {data.get('error', {}).get('message', 'No content.')}"}), "error": True}
+            return {"analysis": text, "parsed": parsed or None, "error": False, "mode": mode, **fields}
+        err = last_completion().get("error") or "No content."
+        return {
+            "analysis": json.dumps({"audit": f"ORACLE_UPLINK_FAILURE: {err}"}),
+            "error": True,
+            **fields,
+        }
     except Exception as e:
-        return {"analysis": json.dumps({"audit": f"ORACLE_UPLINK_FAILURE: {str(e)}"}), "error": True}
+        return {
+            "analysis": json.dumps({"audit": f"ORACLE_UPLINK_FAILURE: {str(e)}"}),
+            "error": True,
+            **_llm_fields(),
+        }
 
 
 @router.post("/oracle/or-brief")

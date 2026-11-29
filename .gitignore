@@ -24,6 +24,11 @@ wheels/
 # Virtual Environment
 venv/
 ENV/
+.venv/
+.venv-*/
+
+# Node (agnostic LLM client lives in llm/)
+node_modules/
 
 # Environment Variables
 .env

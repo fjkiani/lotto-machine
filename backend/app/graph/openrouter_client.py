@@ -3,8 +3,10 @@ OpenRouter Multi-LLM Client
 ============================
 Single entry point for all LLM calls in the graph pipeline.
 Routes to the right free model based on role.
-Primary: OpenRouter (OPENROUTER_API_KEY).
-Fallback: OpenRouter Nemotron (same key, different model) — no Groq dependency.
+
+Transport is provider-agnostic (LLM_PROVIDER=openrouter|grok) via
+backend.app.graph.llm_client. OpenRouter streams through @openrouter/sdk.
+Grok uses the xAI chat completions API. Call sites keep passing messages.
 
 Model assignments (verified available 2026-05-23):
   MACRO node      → nvidia/nemotron-3-super-120b-a12b:free  (120B MoE, strong reasoning)
@@ -20,7 +22,6 @@ import hashlib
 import time
 import re
 from typing import Optional, Dict, Any
-import httpx
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,35 @@ _CACHE_TTL = 600  # 10 minutes
 
 
 def _cache_key(model: str, prompt: str) -> str:
-    return hashlib.md5(f"{model}:{prompt}".encode()).hexdigest()
+    from backend.app.graph.llm_client import active_provider
+
+    return hashlib.md5(f"{active_provider()}:{model}:{prompt}".encode()).hexdigest()
+
+
+def _dispatch_llm(
+    messages: list,
+    model: str,
+    max_tokens: int,
+    timeout: float,
+    response_format: Optional[Dict] = None,
+) -> Optional[str]:
+    """Provider switch. Returns content string or None on failure."""
+    from backend.app.graph.llm_client import complete_chat, provider_configured, active_provider
+
+    if not provider_configured():
+        logger.warning("%s API key not set — LLM call skipped", active_provider())
+        return None
+    result = complete_chat(
+        messages=messages,
+        model=model,
+        max_tokens=max_tokens,
+        timeout=timeout,
+        response_format=response_format,
+    )
+    content = (result.get("content") or "").strip()
+    if content and not result.get("error"):
+        return content
+    return None
 
 
 def _openrouter_post(
@@ -57,39 +86,10 @@ def _openrouter_post(
     response_format: Optional[Dict] = None,
 ) -> Optional[str]:
     """
-    Raw OpenRouter POST. Returns content string or None on failure.
-    Shared by call_openrouter() and all direct callers in oracle/agents/explainer.
+    LLM completion for sync callers (oracle agents, explainer, savage LLM).
+    Vendor comes from LLM_PROVIDER, not from this function name.
     """
-    if not OPENROUTER_API_KEY:
-        logger.warning("OPENROUTER_API_KEY not set — LLM call skipped")
-        return None
-    body: Dict[str, Any] = {
-        "model": model,
-        "messages": messages,
-        "max_tokens": max_tokens,
-        "temperature": 0.3,
-    }
-    if response_format:
-        body["response_format"] = response_format
-    try:
-        resp = httpx.post(
-            OPENROUTER_BASE_URL,
-            headers={
-                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-                "HTTP-Referer": "https://lotto-machine.onrender.com",
-                "X-Title": "Alpha Terminal",
-                "Content-Type": "application/json",
-            },
-            json=body,
-            timeout=timeout,
-        )
-        resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"]
-        logger.info(f"✅ OpenRouter {model} OK ({len(content)} chars)")
-        return content
-    except Exception as e:
-        logger.error(f"💀 OpenRouter {model} failed: {e}")
-        return None
+    return _dispatch_llm(messages, model, max_tokens, timeout, response_format)
 
 
 async def _openrouter_post_async(
@@ -99,37 +99,17 @@ async def _openrouter_post_async(
     timeout: float,
     response_format: Optional[Dict] = None,
 ) -> Optional[str]:
-    """Async variant of _openrouter_post for FastAPI endpoints."""
-    if not OPENROUTER_API_KEY:
-        logger.warning("OPENROUTER_API_KEY not set — LLM call skipped")
-        return None
-    body: Dict[str, Any] = {
-        "model": model,
-        "messages": messages,
-        "max_tokens": max_tokens,
-        "temperature": 0.3,
-    }
-    if response_format:
-        body["response_format"] = response_format
-    try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            resp = await client.post(
-                OPENROUTER_BASE_URL,
-                headers={
-                    "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-                    "HTTP-Referer": "https://lotto-machine.onrender.com",
-                    "X-Title": "Alpha Terminal",
-                    "Content-Type": "application/json",
-                },
-                json=body,
-            )
-        resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"]
-        logger.info(f"✅ OpenRouter async {model} OK ({len(content)} chars)")
-        return content
-    except Exception as e:
-        logger.error(f"💀 OpenRouter async {model} failed: {e}")
-        return None
+    """Async wrapper for FastAPI oracle / kill-chain briefing endpoints."""
+    import asyncio
+
+    return await asyncio.to_thread(
+        _dispatch_llm,
+        messages,
+        model,
+        max_tokens,
+        timeout,
+        response_format,
+    )
 
 
 def call_openrouter(
@@ -163,7 +143,16 @@ def call_openrouter(
 
     content = _openrouter_post(messages, resolved_model, max_tokens, timeout)
     if content:
-        result = {"content": content, "model": resolved_model, "source": "openrouter"}
+        from backend.app.graph.llm_client import last_completion
+
+        meta = last_completion()
+        result = {
+            "content": content,
+            "model": meta.get("model") or resolved_model,
+            "source": meta.get("provider") or "openrouter",
+            "provider": meta.get("provider") or "openrouter",
+            "reasoning_tokens": meta.get("reasoning_tokens"),
+        }
         if use_cache:
             _cache[_cache_key(resolved_model, prompt)] = {
                 "data": result,
@@ -171,11 +160,15 @@ def call_openrouter(
             }
         return result
 
+    from backend.app.graph.llm_client import last_completion
+
+    meta = last_completion()
     return {
         "content": "",
-        "model": "none",
+        "model": meta.get("model") or "none",
         "source": "error",
-        "error": "OpenRouter LLM call failed",
+        "provider": meta.get("provider"),
+        "error": meta.get("error") or "LLM call failed",
     }
 
 
