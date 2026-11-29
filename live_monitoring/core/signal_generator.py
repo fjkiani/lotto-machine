@@ -4,6 +4,8 @@ SIGNAL GENERATOR - Pure signal generation logic
 - Takes institutional context + current price
 - Generates signals based on rules
 - Returns structured signal objects
+
+DP bounce win-rate labels (legacy 89.8% claims) are UNPROVEN_BOUNCE_ARTIFACT — not sizing inputs.
 """
 
 from dataclasses import dataclass
@@ -23,6 +25,8 @@ from ultra_institutional_engine import UltraInstitutionalEngine, UltraSignal, In
 from reddit_sentiment import RedditSentimentAnalyzer
 from gamma_exposure import GammaExposureTracker
 from lottery_signals import SignalType, SignalAction, LiveSignal, LotterySignal
+
+DP_BOUNCE_EDGE_TIER = "UNPROVEN_BOUNCE_ARTIFACT"
 from zero_dte_strategy import ZeroDTEStrategy
 from volatility_expansion import VolatilityExpansionDetector
 
@@ -1630,7 +1634,8 @@ class SignalGenerator:
             f"Buying pressure: {context.institutional_buying_pressure:.0%}",
             f"Dark pool: {context.dark_pool_pct:.0f}%",
             f"DP level @ ${level:.2f}",
-            f"DP volume: {context.dp_total_volume:,} shares"
+            f"DP volume: {context.dp_total_volume:,} shares",
+            f"DP bounce evidence tier: {DP_BOUNCE_EDGE_TIER}",
         ]
         
         return LiveSignal(

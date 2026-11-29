@@ -7,6 +7,8 @@ from typing import List, Optional
 
 logger = logging.getLogger(__name__)
 
+DP_BOUNCE_EDGE_TIER = "UNPROVEN_BOUNCE_ARTIFACT"
+
 
 def fetch_monitor_signals(
     monitor,
@@ -49,6 +51,7 @@ def fetch_monitor_signals(
                 "source": "LiveMonitor",
                 "is_master": signal.is_master_signal,
                 "position_size_pct": signal.position_size_pct,
+                "dp_edge_evidence_tier": DP_BOUNCE_EDGE_TIER,
             })
     except Exception as exc:
         logger.warning(f"fetch_monitor_signals error: {exc}")

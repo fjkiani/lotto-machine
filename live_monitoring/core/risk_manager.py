@@ -149,6 +149,19 @@ class RiskManager:
         
         if risk_pct <= 0:
             return 0.0, 0.0
+
+        kill_count = int(
+            getattr(signal, "regime_kill_count", 0)
+            or getattr(signal, "kill_count", 0)
+            or 0
+        )
+        if kill_count >= 3:
+            logger.warning(
+                "triple_kill: %s kill_count=%s — position size forced to 0 (no 0.10 floor)",
+                getattr(signal, "symbol", "?"),
+                kill_count,
+            )
+            return 0.0, 0.0
         
         # Calculate max position value based on risk
         max_position_value = account_value * risk_pct
@@ -186,6 +199,18 @@ class RiskManager:
             else:
                 position_pct = risk_pct  # Fallback
                 position_value = max_position_value
+
+        if kill_count > 0:
+            try:
+                from backend.app.signals.high_vix_regime_engine import apply_triple_kill_sizing
+
+                sk = apply_triple_kill_sizing(kill_count, base_size=position_pct or risk_pct)
+                if sk.get("no_trade"):
+                    return 0.0, 0.0
+                position_pct = float(sk["recommended_size"])
+                position_value = account_value * position_pct
+            except Exception as exc:
+                logger.debug("regime kill sizing skipped: %s", exc)
         
         return position_pct, position_value
     

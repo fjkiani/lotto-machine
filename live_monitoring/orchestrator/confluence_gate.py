@@ -85,7 +85,7 @@ class ConfluenceGate:
             self._tracker = GateOutcomeTracker()
         except Exception:
             pass
-        # DP learning edge — 89% WR proximity boost 🧠
+        # DP learning proximity — bounce WR labels are UNPROVEN_BOUNCE_ARTIFACT
         self._dp_db_path = self._find_dp_db()
 
         self._regime_evaluators = {
@@ -673,14 +673,14 @@ class ConfluenceGate:
             confidence *= 0.85
 
         # ═══════════════════════════════════════════════════════════════
-        # GATE 2.5: DP PROXIMITY — Boost when near proven DP level (89% WR)
+        # GATE 2.5: DP PROXIMITY — modest boost near historical bounce levels (artifact tier)
         # ═══════════════════════════════════════════════════════════════
         dp_info = self._check_dp_proximity(symbol, current_price)
         if dp_info:
             if dp_info["aligned"]:
                 gates_passed.append(
                     f"🧠 DP EDGE: {dp_info['level_type']} @ ${dp_info['level_price']:.2f} "
-                    f"(dist={dp_info['distance_pct']:.2f}%, WR={dp_info['bounce_rate']:.0f}%)"
+                    f"(dist={dp_info['distance_pct']:.2f}%, sample_bounce={dp_info['bounce_rate']:.0f}% artifact)"
                 )
                 confidence *= 1.10  # +10% confidence boost
             elif dp_info["distance_pct"] < 0.3:
@@ -791,7 +791,7 @@ class ConfluenceGate:
     ) -> Optional[dict]:
         """
         Check if current_price is within threshold_pct of a known DP level
-        with settled interactions (89% WR edge).
+        with settled interactions (UNPROVEN_BOUNCE_ARTIFACT bounce labels).
 
         Returns dict with level info or None if no nearby level.
         """

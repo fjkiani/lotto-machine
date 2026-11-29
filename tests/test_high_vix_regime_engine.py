@@ -1,6 +1,9 @@
 """High-VIX regime engine + oracle route tests (no skipped cases)."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -154,6 +157,101 @@ def test_regime_edge_http_200(monkeypatch):
     resp = client.get("/api/v1/oracle/regime-edge?symbols=SPY")
     assert resp.status_code == 200
     assert "per_symbol" in resp.json()
+
+
+def test_coerce_round3_feature_returns_percent_to_decimal():
+    raw = {"ret1": -2.66, "ret5": -3.97}
+    out = hve.coerce_round3_feature_returns(raw)
+    assert out["ret1"] == pytest.approx(-0.0266, rel=1e-4)
+    assert out["ret5"] == pytest.approx(-0.0397, rel=1e-4)
+
+
+def test_round3_clean_setups_replay_capitulation_and_mean_reversion():
+    path = Path(__file__).resolve().parents[1] / "artifacts" / "round3_high_vix_clean_setups.json"
+    if not path.is_file():
+        pytest.skip("round3_high_vix_clean_setups.json missing")
+    data = json.loads(path.read_text())
+    setups = data.get("setups") or []
+
+    cap_rows = [
+        s
+        for s in setups
+        if s.get("candidate") == "B_matched_long_control" and s.get("horizon") == "1d"
+    ]
+    mr_rows = [
+        s
+        for s in setups
+        if s.get("candidate") == "A_mean_reversion_proxy" and s.get("horizon") == "1d"
+    ]
+    assert len(cap_rows) >= 25
+    assert len(mr_rows) >= 25
+
+    cap_hits = 0
+    for row in cap_rows:
+        feats = hve.coerce_round3_feature_returns(row["point_in_time_features"])
+        out = hve.evaluate_symbol_signals(row.get("symbol", "SPY"), feats)
+        sig = next(
+            (s for s in out["signals"] if s["signal_type"] == "CAPITULATION_SNAPBACK_LONG"),
+            None,
+        )
+        if sig and sig["action"] == "LONG":
+            cap_hits += 1
+    assert cap_hits >= 25
+
+    mr_hits = 0
+    for row in mr_rows:
+        feats = hve.coerce_round3_feature_returns(row["point_in_time_features"])
+        out = hve.evaluate_symbol_signals(row.get("symbol", "SPY"), feats)
+        sig = next(
+            (s for s in out["signals"] if s["signal_type"] == "HIGH_VIX_MEAN_REVERSION_1D"),
+            None,
+        )
+        proposed = (row.get("proposed_direction") or "").upper()
+        if sig and sig["action"] == proposed:
+            mr_hits += 1
+    assert mr_hits >= 25
+
+
+def test_oracle_analyze_attaches_regime_gate(monkeypatch):
+    from backend.app.api.v1 import oracle as oracle_mod
+
+    def _fake_decide(*_a, **_k):
+        return {
+            "action": "SHORT",
+            "sentence": "test short",
+            "confidence": 0.7,
+            "model": "test",
+            "tier": "decision",
+        }
+
+    def _fake_vet(**_kwargs):
+        return {
+            "approved": False,
+            "veto": {"veto_type": "CRASH_SHORT_VETO", "veto": True},
+            "sizing": {"triple_kill": False, "no_trade": False, "recommended_size": 0.25},
+            "active_signals": [],
+            "evidence_tier": "VALIDATED_LEAD_OOS_PENDING",
+        }
+
+    monkeypatch.setattr(oracle_mod, "decide_buy_sell", _fake_decide)
+    monkeypatch.setattr(hve, "vet_proposed_trade", _fake_vet)
+    monkeypatch.setattr(oracle_mod, "provider_configured", lambda _p: True)
+    monkeypatch.setattr(oracle_mod, "active_provider", lambda _p=None: "gemini")
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+    resp = client.post(
+        "/api/v1/oracle/analyze",
+        json={"symbol": "SPY", "kill_chain_snapshot": None, "provider": "gemini"},
+        params={"provider": "gemini"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["action"] == "WATCH"
+    assert body["vetoed_original_action"] == "SHORT"
+    assert "regime_gate" in body
+    assert body["regime_gate"]["veto"]["veto_type"] == "CRASH_SHORT_VETO"
 
 
 def test_regime_check_http_200(monkeypatch):

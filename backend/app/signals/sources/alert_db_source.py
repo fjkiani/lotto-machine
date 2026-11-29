@@ -18,6 +18,8 @@ from backend.app.signals.price_cache import get_live_price
 
 logger = logging.getLogger(__name__)
 
+DP_BOUNCE_EDGE_TIER = "UNPROVEN_BOUNCE_ARTIFACT"
+
 _LOOKBACK_DAYS = 7  # Covers full earnings cycle + survives weekend restarts
 
 
@@ -209,6 +211,7 @@ def fetch_alert_db_signals(
                 "warnings": [],
                 "timestamp": r.get("timestamp", datetime.now().isoformat()),
                 "source": f"AlertDB:{r.get('source', 'checker')}",
+                "dp_edge_evidence_tier": DP_BOUNCE_EDGE_TIER,
                 "is_master": (confidence or 0) >= 75,
                 "technical_context": {
                     "trigger_source": "alert_monitor",

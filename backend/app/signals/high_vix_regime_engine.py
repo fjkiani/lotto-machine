@@ -34,6 +34,22 @@ DEFAULT_BASE_SIZE = 0.5
 _round3_cache: Optional[Dict[str, Any]] = None
 
 
+def coerce_round3_feature_returns(features: Dict[str, Any]) -> Dict[str, Any]:
+    """Round-3 JSON stores ret1/ret5 as percent; engine thresholds use decimals."""
+    out = dict(features)
+    for key in ("ret1", "ret5"):
+        val = out.get(key)
+        if val is None:
+            continue
+        try:
+            fval = float(val)
+        except (TypeError, ValueError):
+            continue
+        if abs(fval) > 0.25:
+            out[key] = fval / 100.0
+    return out
+
+
 def _load_round3_summary() -> Dict[str, Any]:
     global _round3_cache
     if _round3_cache is not None:
@@ -209,6 +225,7 @@ def evaluate_symbol_signals(
     features: Dict[str, Any],
 ) -> Dict[str, Any]:
     """Evaluate regime signals and vetoes for one symbol."""
+    features = coerce_round3_feature_returns(features)
     regime = features.get("regime")
     vix = features.get("vix")
     ret1 = features.get("ret1")
@@ -279,6 +296,7 @@ def crash_short_veto(
     proposed_action: str,
 ) -> Optional[Dict[str, Any]]:
     """Veto shorting oversold panic states (Round-3 crash flip killed)."""
+    features = coerce_round3_feature_returns(features)
     action = (proposed_action or "").strip().upper()
     if action != "SHORT":
         return None
@@ -439,6 +457,7 @@ def vet_proposed_trade(
     sizing = apply_triple_kill_sizing(kill_count)
 
     approved = sizing["no_trade"] is False and veto is None
+    evidence_tier = "VALIDATED_LEAD_OOS_PENDING"
     reasons: List[str] = []
     if sizing["no_trade"]:
         reasons.append(sizing["reason"])
@@ -446,6 +465,11 @@ def vet_proposed_trade(
         reasons.append(veto["reason"])
 
     sym_eval = evaluate_symbol_signals(sym, features)
+    for sig in sym_eval.get("signals") or []:
+        card = sig.get("empirical_card_1d") or sig.get("empirical_card_5d")
+        if isinstance(card, dict) and card.get("evidence_tier"):
+            evidence_tier = card["evidence_tier"]
+            break
     context = {
         "symbol": sym,
         "proposed_action": proposed_action,
@@ -464,6 +488,7 @@ def vet_proposed_trade(
         "active_signals": sym_eval.get("signals"),
         "veto": veto,
         "sizing": sizing,
+        "evidence_tier": evidence_tier,
         "gemini_conviction": gemini,
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
     }
