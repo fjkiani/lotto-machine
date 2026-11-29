@@ -104,13 +104,14 @@ class SignalExplainer:
     """
 
     def __init__(self, api_key: Optional[str] = None):
+        from backend.app.graph.llm_client import active_provider, provider_configured
         self.api_key = api_key or GROQ_API_KEY
         self._mem_cache: Dict[str, str] = {}
         _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        if self.api_key:
-            logger.info("✅ SignalExplainer OpenRouter client initialized (Nemotron 120B)")
+        if self.api_key or provider_configured():
+            logger.info(f"✅ SignalExplainer initialized (provider={active_provider()}, tier=mid)")
         else:
-            logger.warning("⚠️ OPENROUTER_API_KEY not set — explanations will use templates")
+            logger.warning("⚠️ Active LLM provider not configured — explanations will use templates")
 
     def _disk_cache_key(self, signal_name: str, raw_data: dict) -> str:
         """Stable hash for disk cache keying."""
@@ -165,10 +166,11 @@ class SignalExplainer:
             logger.warning(f"Missing key {e} for {signal_name} prompt")
             return ""
 
-        if not self.api_key:
+        from backend.app.graph.llm_client import provider_configured
+        if not (self.api_key or provider_configured()):
             return self._template_fallback(signal_name, raw_data)
 
-        # 4. OpenRouter API call (Nemotron 120B)
+        # 4. Active LLM call (Gemini 3.8 Flash mid-tier by default)
         try:
             explanation = _openrouter_post(
                 messages=[
@@ -180,8 +182,9 @@ class SignalExplainer:
                     {"role": "user", "content": prompt},
                 ],
                 model=NEMOTRON_MODEL,
-                max_tokens=200,
-                timeout=15,
+                max_tokens=400,
+                timeout=25,
+                tier="mid",
             )
             if not explanation:
                 raise ValueError("empty response")

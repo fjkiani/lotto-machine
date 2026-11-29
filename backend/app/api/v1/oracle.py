@@ -547,9 +547,10 @@ async def oracle_brief(req: BriefOracleRequest):
         content = await _openrouter_post_async(
             messages=messages,
             model=NEMOTRON_MODEL,
-            max_tokens=900,
-            timeout=30.0,
+            max_tokens=2048,
+            timeout=60.0,
             response_format={"type": "json_object"},
+            tier="top",
         )
         parsed = json.loads(content) if content else {}
 
@@ -794,8 +795,9 @@ async def oracle_event_brief(req: EventBriefRequest):
         raw = await _openrouter_post_async(
             messages=messages_event,
             model=NEMOTRON_MODEL,
-            max_tokens=400,
-            timeout=15.0,
+            max_tokens=1024,
+            timeout=35.0,
+            tier="mid",
         )
         if not raw:
             return {
@@ -919,14 +921,18 @@ def _decision_fixture(req: OracleRequest) -> dict:
 
 @router.post("/oracle/analyze")
 async def oracle_analyze(req: OracleRequest, request: Request):
-    """Per-signal KC drill-down. Preserved for KillChainDashboard dev/fallback use.
+    """Per-signal KC drill-down & buy/sell decision endpoint.
 
     provider=gemini|openrouter|grok (query or body). Gemini is the default.
-    tier=mid|top (query or JSON) selects the Gemini model. OpenRouter stays on its own model.
+    tier=decision|mid|top|cascade selects the Gemini model:
+      - decision (default): models/gemini-decision-1 (POST /v1beta/decisions, calibrated probs)
+      - mid:                models/gemini-3.8-flash (mid-level reasoning)
+      - top:                models/gemini-4-hydrogen (top-level reasoning)
+      - cascade:            decision-1 -> flash 3.8 -> hydrogen 4 escalation router
     """
     chosen = (request.query_params.get("provider") or req.provider or "").strip() or None
     effective = active_provider(chosen)
-    tier = (request.query_params.get("tier") or req.tier or "mid").strip() or "mid"
+    tier = (request.query_params.get("tier") or req.tier or "decision").strip() or "decision"
     if not provider_configured(effective):
         return {
             "analysis": f"ORACLE_UPLINK_FAILURE: {effective} API key not configured on server.",
@@ -953,16 +959,28 @@ async def oracle_analyze(req: OracleRequest, request: Request):
             "decision": {
                 "action": action,
                 "sentence": sentence,
+                "confidence": decision.get("confidence"),
+                "probabilities": decision.get("probabilities"),
+                "conviction_score": decision.get("conviction_score"),
+                "escalate_prob": decision.get("escalate_prob"),
+                "escalated_path": decision.get("escalated_path"),
+                "tier_trace": decision.get("tier_trace"),
                 "model": decision.get("model"),
                 "tier": decision.get("tier"),
+                "latency_ms": decision.get("latency_ms"),
             },
             "action": action,
             "sentence": sentence,
+            "confidence": decision.get("confidence"),
+            "probabilities": decision.get("probabilities"),
+            "conviction_score": decision.get("conviction_score"),
+            "escalate_prob": decision.get("escalate_prob"),
             "error": not ok,
             "mode": "decision",
             "provider": "gemini",
             "model": decision.get("model"),
             "tier": decision.get("tier"),
+            "latency_ms": decision.get("latency_ms"),
             "status": decision.get("status"),
             "upstream_error": decision.get("error"),
         }

@@ -43,11 +43,11 @@ class AgentAnalysisRequest(BaseModel):
 async def signal_brief(payload: Optional[Dict[str, Any]] = Body(default=None)):
     payload = payload or {}
     """
-    Tactical signal briefing via Groq (server-side key). Replaces browser Gemini calls.
+    Tactical signal briefing via active LLM provider (Gemini 3.8 Flash mid-tier by default).
     """
-    from backend.app.graph.openrouter_client import OPENROUTER_API_KEY
-    if not OPENROUTER_API_KEY:
-        raise HTTPException(503, detail="OPENROUTER_API_KEY not configured")
+    from backend.app.graph.llm_client import active_provider, last_completion, provider_configured
+    if not provider_configured():
+        raise HTTPException(503, detail=f"{active_provider()} API key not configured")
 
     tickers = payload.get("tickers")
     if isinstance(tickers, list):
@@ -76,14 +76,22 @@ async def signal_brief(payload: Optional[Dict[str, Any]] = Body(default=None)):
                 {"role": "user", "content": user_block},
             ],
             model=model,
-            max_tokens=900,
+            max_tokens=1200,
             timeout=45.0,
+            tier="mid",
         )
         if not text or not text.strip():
-            raise ValueError("empty OpenRouter content")
-        return {"analysis": text.strip(), "model": model, "timestamp": datetime.now().isoformat()}
+            raise ValueError("empty LLM content")
+        meta = last_completion()
+        return {
+            "analysis": text.strip(),
+            "provider": meta.get("provider") or active_provider(),
+            "model": meta.get("model") or model,
+            "tier": meta.get("tier") or "mid",
+            "timestamp": datetime.now().isoformat(),
+        }
     except Exception as e:
-        logger.error("signal-brief OpenRouter failed: %s", e)
+        logger.error("signal-brief LLM failed: %s", e)
         raise HTTPException(502, detail=str(e)) from e
 
 

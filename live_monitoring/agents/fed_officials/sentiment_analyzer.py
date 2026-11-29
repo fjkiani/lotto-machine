@@ -25,18 +25,19 @@ class SentimentAnalyzer:
         self.db = database
         self._groq_key = None
 
-        # Initialize OpenRouter key
+        # Initialize active LLM provider (Gemini 3.8 Flash mid-tier by default)
         try:
             from dotenv import load_dotenv
+            from backend.app.graph.llm_client import active_provider, provider_configured
             load_dotenv()
 
-            self._groq_key = OPENROUTER_API_KEY  # field name kept for compat
+            self._groq_key = OPENROUTER_API_KEY or ("configured" if provider_configured() else None)
             if self._groq_key:
-                logger.info("✅ SentimentAnalyzer initialized (OpenRouter Nemotron 120B)")
+                logger.info(f"✅ SentimentAnalyzer initialized (provider={active_provider()}, tier=mid)")
             else:
-                logger.warning("OPENROUTER_API_KEY not found. Sentiment analysis will use keyword fallback.")
+                logger.warning("LLM provider not configured. Sentiment analysis will use keyword fallback.")
         except Exception as e:
-            logger.warning(f"OpenRouter init failed: {e}")
+            logger.warning(f"LLM init failed: {e}")
 
     def analyze(self, text: str, official_name: str) -> Tuple[str, float, str]:
         """
@@ -76,8 +77,9 @@ Speech: {text[:1500]}"""
                     {"role": "user", "content": prompt},
                 ],
                 model=NEMOTRON_MODEL,
-                max_tokens=200,
-                timeout=10,
+                max_tokens=300,
+                timeout=20,
+                tier="mid",
             )
             if not raw_text:
                 raise ValueError("empty response")

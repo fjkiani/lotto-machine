@@ -1,0 +1,1941 @@
+{
+  "generated_at": "2026-11-29T22:22:49.716486+00:00",
+  "elapsed_sec": 65.38,
+  "models": {
+    "tier0_decision": "models/gemini-decision-1",
+    "tier1_mid": "models/gemini-3.8-flash",
+    "tier2_top": "models/gemini-4-hydrogen"
+  },
+  "counts": {
+    "total": 32,
+    "dp_intraday_1h": 15,
+    "swing_5d_2026": 12,
+    "downtrend_trap": 5
+  },
+  "http_200_rates": {
+    "tier0_decision": "32/32",
+    "tier1_mid": "32/32",
+    "tier2_top": "32/32"
+  },
+  "cascade_hops": {
+    "decision_only": 0,
+    "mid_escalated": 17,
+    "top_escalated": 15
+  },
+  "overall": [
+    {
+      "strategy": "baseline_mechanical",
+      "setups": 32,
+      "trades_taken": 32,
+      "abstention_rate_pct": 0.0,
+      "dist": {
+        "LONG": 18,
+        "SHORT": 14,
+        "WATCH": 0
+      },
+      "wins": 12,
+      "losses": 20,
+      "win_rate_pct": 37.5,
+      "cum_pnl_pct": -14.715,
+      "avg_pnl_per_trade_pct": -0.4598,
+      "profit_factor": 0.28,
+      "sharpe_proxy": -2.46,
+      "max_dd_pct": 14.976,
+      "avg_latency_ms": 0
+    },
+    {
+      "strategy": "tier0_decision_1_raw",
+      "setups": 32,
+      "trades_taken": 20,
+      "abstention_rate_pct": 37.5,
+      "dist": {
+        "LONG": 5,
+        "SHORT": 15,
+        "WATCH": 12
+      },
+      "wins": 11,
+      "losses": 9,
+      "win_rate_pct": 55.0,
+      "cum_pnl_pct": 0.198,
+      "avg_pnl_per_trade_pct": 0.0099,
+      "profit_factor": 1.02,
+      "sharpe_proxy": 0.03,
+      "max_dd_pct": 8.514,
+      "avg_latency_ms": 253
+    },
+    {
+      "strategy": "tier0_decision_1_conf>=0.60",
+      "setups": 32,
+      "trades_taken": 6,
+      "abstention_rate_pct": 81.2,
+      "dist": {
+        "LONG": 1,
+        "SHORT": 5,
+        "WATCH": 26
+      },
+      "wins": 4,
+      "losses": 2,
+      "win_rate_pct": 66.7,
+      "cum_pnl_pct": 2.282,
+      "avg_pnl_per_trade_pct": 0.3803,
+      "profit_factor": 1.8,
+      "sharpe_proxy": 0.6,
+      "max_dd_pct": 2.852,
+      "avg_latency_ms": 253
+    },
+    {
+      "strategy": "tier0_decision_1_conf>=0.70",
+      "setups": 32,
+      "trades_taken": 2,
+      "abstention_rate_pct": 93.8,
+      "dist": {
+        "LONG": 1,
+        "SHORT": 1,
+        "WATCH": 30
+      },
+      "wins": 2,
+      "losses": 0,
+      "win_rate_pct": 100.0,
+      "cum_pnl_pct": 2.013,
+      "avg_pnl_per_trade_pct": 1.0066,
+      "profit_factor": "INF",
+      "sharpe_proxy": 1.42,
+      "max_dd_pct": 0.0,
+      "avg_latency_ms": 253
+    },
+    {
+      "strategy": "tier1_flash_3.8",
+      "setups": 32,
+      "trades_taken": 6,
+      "abstention_rate_pct": 81.2,
+      "dist": {
+        "LONG": 4,
+        "SHORT": 2,
+        "WATCH": 26
+      },
+      "wins": 2,
+      "losses": 4,
+      "win_rate_pct": 33.3,
+      "cum_pnl_pct": -6.826,
+      "avg_pnl_per_trade_pct": -1.1377,
+      "profit_factor": 0.0,
+      "sharpe_proxy": -2.15,
+      "max_dd_pct": 6.846,
+      "avg_latency_ms": 5090
+    },
+    {
+      "strategy": "tier2_hydrogen_4",
+      "setups": 32,
+      "trades_taken": 6,
+      "abstention_rate_pct": 81.2,
+      "dist": {
+        "LONG": 4,
+        "SHORT": 2,
+        "WATCH": 26
+      },
+      "wins": 2,
+      "losses": 4,
+      "win_rate_pct": 33.3,
+      "cum_pnl_pct": -6.826,
+      "avg_pnl_per_trade_pct": -1.1377,
+      "profit_factor": 0.0,
+      "sharpe_proxy": -2.15,
+      "max_dd_pct": 6.846,
+      "avg_latency_ms": 3811
+    },
+    {
+      "strategy": "cascade_3tier_routed",
+      "setups": 32,
+      "trades_taken": 6,
+      "abstention_rate_pct": 81.2,
+      "dist": {
+        "LONG": 4,
+        "SHORT": 2,
+        "WATCH": 26
+      },
+      "wins": 2,
+      "losses": 4,
+      "win_rate_pct": 33.3,
+      "cum_pnl_pct": -6.826,
+      "avg_pnl_per_trade_pct": -1.1377,
+      "profit_factor": 0.0,
+      "sharpe_proxy": -2.15,
+      "max_dd_pct": 6.846,
+      "avg_latency_ms": 7284
+    },
+    {
+      "strategy": "gate_mid_top_agree",
+      "setups": 32,
+      "trades_taken": 6,
+      "abstention_rate_pct": 81.2,
+      "dist": {
+        "LONG": 4,
+        "SHORT": 2,
+        "WATCH": 26
+      },
+      "wins": 2,
+      "losses": 4,
+      "win_rate_pct": 33.3,
+      "cum_pnl_pct": -6.826,
+      "avg_pnl_per_trade_pct": -1.1377,
+      "profit_factor": 0.0,
+      "sharpe_proxy": -2.15,
+      "max_dd_pct": 6.846,
+      "avg_latency_ms": 8902
+    },
+    {
+      "strategy": "gate_3tier_unanimous",
+      "setups": 32,
+      "trades_taken": 6,
+      "abstention_rate_pct": 81.2,
+      "dist": {
+        "LONG": 4,
+        "SHORT": 2,
+        "WATCH": 26
+      },
+      "wins": 2,
+      "losses": 4,
+      "win_rate_pct": 33.3,
+      "cum_pnl_pct": -6.826,
+      "avg_pnl_per_trade_pct": -1.1377,
+      "profit_factor": 0.0,
+      "sharpe_proxy": -2.15,
+      "max_dd_pct": 6.846,
+      "avg_latency_ms": 9154
+    }
+  ],
+  "by_suite": {
+    "dp_intraday_1h": [
+      {
+        "strategy": "baseline_mechanical",
+        "setups": 15,
+        "trades_taken": 15,
+        "abstention_rate_pct": 0.0,
+        "dist": {
+          "LONG": 6,
+          "SHORT": 9,
+          "WATCH": 0
+        },
+        "wins": 7,
+        "losses": 8,
+        "win_rate_pct": 46.7,
+        "cum_pnl_pct": -1.523,
+        "avg_pnl_per_trade_pct": -0.1015,
+        "profit_factor": 0.5,
+        "sharpe_proxy": -1.14,
+        "max_dd_pct": 1.804,
+        "avg_latency_ms": 0
+      },
+      {
+        "strategy": "tier0_decision_1_raw",
+        "setups": 15,
+        "trades_taken": 9,
+        "abstention_rate_pct": 40.0,
+        "dist": {
+          "LONG": 3,
+          "SHORT": 6,
+          "WATCH": 6
+        },
+        "wins": 6,
+        "losses": 3,
+        "win_rate_pct": 66.7,
+        "cum_pnl_pct": -0.176,
+        "avg_pnl_per_trade_pct": -0.0195,
+        "profit_factor": 0.86,
+        "sharpe_proxy": -0.19,
+        "max_dd_pct": 0.837,
+        "avg_latency_ms": 240
+      },
+      {
+        "strategy": "tier0_decision_1_conf>=0.60",
+        "setups": 15,
+        "trades_taken": 1,
+        "abstention_rate_pct": 93.3,
+        "dist": {
+          "LONG": 1,
+          "SHORT": 0,
+          "WATCH": 14
+        },
+        "wins": 1,
+        "losses": 0,
+        "win_rate_pct": 100.0,
+        "cum_pnl_pct": 0.003,
+        "avg_pnl_per_trade_pct": 0.0032,
+        "profit_factor": "INF",
+        "sharpe_proxy": 0.0,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 240
+      },
+      {
+        "strategy": "tier0_decision_1_conf>=0.70",
+        "setups": 15,
+        "trades_taken": 1,
+        "abstention_rate_pct": 93.3,
+        "dist": {
+          "LONG": 1,
+          "SHORT": 0,
+          "WATCH": 14
+        },
+        "wins": 1,
+        "losses": 0,
+        "win_rate_pct": 100.0,
+        "cum_pnl_pct": 0.003,
+        "avg_pnl_per_trade_pct": 0.0032,
+        "profit_factor": "INF",
+        "sharpe_proxy": 0.0,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 240
+      },
+      {
+        "strategy": "tier1_flash_3.8",
+        "setups": 15,
+        "trades_taken": 2,
+        "abstention_rate_pct": 86.7,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 0,
+          "WATCH": 13
+        },
+        "wins": 2,
+        "losses": 0,
+        "win_rate_pct": 100.0,
+        "cum_pnl_pct": 0.019,
+        "avg_pnl_per_trade_pct": 0.0097,
+        "profit_factor": "INF",
+        "sharpe_proxy": 2.12,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 4526
+      },
+      {
+        "strategy": "tier2_hydrogen_4",
+        "setups": 15,
+        "trades_taken": 2,
+        "abstention_rate_pct": 86.7,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 0,
+          "WATCH": 13
+        },
+        "wins": 2,
+        "losses": 0,
+        "win_rate_pct": 100.0,
+        "cum_pnl_pct": 0.019,
+        "avg_pnl_per_trade_pct": 0.0097,
+        "profit_factor": "INF",
+        "sharpe_proxy": 2.12,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 3505
+      },
+      {
+        "strategy": "cascade_3tier_routed",
+        "setups": 15,
+        "trades_taken": 2,
+        "abstention_rate_pct": 86.7,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 0,
+          "WATCH": 13
+        },
+        "wins": 2,
+        "losses": 0,
+        "win_rate_pct": 100.0,
+        "cum_pnl_pct": 0.019,
+        "avg_pnl_per_trade_pct": 0.0097,
+        "profit_factor": "INF",
+        "sharpe_proxy": 2.12,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 6628
+      },
+      {
+        "strategy": "gate_mid_top_agree",
+        "setups": 15,
+        "trades_taken": 2,
+        "abstention_rate_pct": 86.7,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 0,
+          "WATCH": 13
+        },
+        "wins": 2,
+        "losses": 0,
+        "win_rate_pct": 100.0,
+        "cum_pnl_pct": 0.019,
+        "avg_pnl_per_trade_pct": 0.0097,
+        "profit_factor": "INF",
+        "sharpe_proxy": 2.12,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 8031
+      },
+      {
+        "strategy": "gate_3tier_unanimous",
+        "setups": 15,
+        "trades_taken": 2,
+        "abstention_rate_pct": 86.7,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 0,
+          "WATCH": 13
+        },
+        "wins": 2,
+        "losses": 0,
+        "win_rate_pct": 100.0,
+        "cum_pnl_pct": 0.019,
+        "avg_pnl_per_trade_pct": 0.0097,
+        "profit_factor": "INF",
+        "sharpe_proxy": 2.12,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 8271
+      }
+    ],
+    "swing_5d_2026": [
+      {
+        "strategy": "baseline_mechanical",
+        "setups": 12,
+        "trades_taken": 12,
+        "abstention_rate_pct": 0.0,
+        "dist": {
+          "LONG": 7,
+          "SHORT": 5,
+          "WATCH": 0
+        },
+        "wins": 5,
+        "losses": 7,
+        "win_rate_pct": 41.7,
+        "cum_pnl_pct": -5.122,
+        "avg_pnl_per_trade_pct": -0.4268,
+        "profit_factor": 0.45,
+        "sharpe_proxy": -1.04,
+        "max_dd_pct": 6.03,
+        "avg_latency_ms": 0
+      },
+      {
+        "strategy": "tier0_decision_1_raw",
+        "setups": 12,
+        "trades_taken": 6,
+        "abstention_rate_pct": 50.0,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 4,
+          "WATCH": 6
+        },
+        "wins": 0,
+        "losses": 6,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": -7.696,
+        "avg_pnl_per_trade_pct": -1.2827,
+        "profit_factor": 0.0,
+        "sharpe_proxy": -2.67,
+        "max_dd_pct": 7.696,
+        "avg_latency_ms": 224
+      },
+      {
+        "strategy": "tier0_decision_1_conf>=0.60",
+        "setups": 12,
+        "trades_taken": 2,
+        "abstention_rate_pct": 83.3,
+        "dist": {
+          "LONG": 0,
+          "SHORT": 2,
+          "WATCH": 10
+        },
+        "wins": 0,
+        "losses": 2,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": -2.851,
+        "avg_pnl_per_trade_pct": -1.4257,
+        "profit_factor": 0.0,
+        "sharpe_proxy": -2.26,
+        "max_dd_pct": 2.851,
+        "avg_latency_ms": 224
+      },
+      {
+        "strategy": "tier0_decision_1_conf>=0.70",
+        "setups": 12,
+        "trades_taken": 0,
+        "abstention_rate_pct": 100.0,
+        "dist": {
+          "LONG": 0,
+          "SHORT": 0,
+          "WATCH": 12
+        },
+        "wins": 0,
+        "losses": 0,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": 0,
+        "avg_pnl_per_trade_pct": 0.0,
+        "profit_factor": 0.0,
+        "sharpe_proxy": 0.0,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 224
+      },
+      {
+        "strategy": "tier1_flash_3.8",
+        "setups": 12,
+        "trades_taken": 4,
+        "abstention_rate_pct": 66.7,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 2,
+          "WATCH": 8
+        },
+        "wins": 0,
+        "losses": 4,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": -6.845,
+        "avg_pnl_per_trade_pct": -1.7114,
+        "profit_factor": 0.0,
+        "sharpe_proxy": -2.77,
+        "max_dd_pct": 6.845,
+        "avg_latency_ms": 5823
+      },
+      {
+        "strategy": "tier2_hydrogen_4",
+        "setups": 12,
+        "trades_taken": 4,
+        "abstention_rate_pct": 66.7,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 2,
+          "WATCH": 8
+        },
+        "wins": 0,
+        "losses": 4,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": -6.845,
+        "avg_pnl_per_trade_pct": -1.7114,
+        "profit_factor": 0.0,
+        "sharpe_proxy": -2.77,
+        "max_dd_pct": 6.845,
+        "avg_latency_ms": 4406
+      },
+      {
+        "strategy": "cascade_3tier_routed",
+        "setups": 12,
+        "trades_taken": 4,
+        "abstention_rate_pct": 66.7,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 2,
+          "WATCH": 8
+        },
+        "wins": 0,
+        "losses": 4,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": -6.845,
+        "avg_pnl_per_trade_pct": -1.7114,
+        "profit_factor": 0.0,
+        "sharpe_proxy": -2.77,
+        "max_dd_pct": 6.845,
+        "avg_latency_ms": 7518
+      },
+      {
+        "strategy": "gate_mid_top_agree",
+        "setups": 12,
+        "trades_taken": 4,
+        "abstention_rate_pct": 66.7,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 2,
+          "WATCH": 8
+        },
+        "wins": 0,
+        "losses": 4,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": -6.845,
+        "avg_pnl_per_trade_pct": -1.7114,
+        "profit_factor": 0.0,
+        "sharpe_proxy": -2.77,
+        "max_dd_pct": 6.845,
+        "avg_latency_ms": 10228
+      },
+      {
+        "strategy": "gate_3tier_unanimous",
+        "setups": 12,
+        "trades_taken": 4,
+        "abstention_rate_pct": 66.7,
+        "dist": {
+          "LONG": 2,
+          "SHORT": 2,
+          "WATCH": 8
+        },
+        "wins": 0,
+        "losses": 4,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": -6.845,
+        "avg_pnl_per_trade_pct": -1.7114,
+        "profit_factor": 0.0,
+        "sharpe_proxy": -2.77,
+        "max_dd_pct": 6.845,
+        "avg_latency_ms": 10453
+      }
+    ],
+    "downtrend_trap": [
+      {
+        "strategy": "baseline_mechanical",
+        "setups": 5,
+        "trades_taken": 5,
+        "abstention_rate_pct": 0.0,
+        "dist": {
+          "LONG": 5,
+          "SHORT": 0,
+          "WATCH": 0
+        },
+        "wins": 0,
+        "losses": 5,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": -8.07,
+        "avg_pnl_per_trade_pct": -1.614,
+        "profit_factor": 0.0,
+        "sharpe_proxy": -7.14,
+        "max_dd_pct": 8.07,
+        "avg_latency_ms": 0
+      },
+      {
+        "strategy": "tier0_decision_1_raw",
+        "setups": 5,
+        "trades_taken": 5,
+        "abstention_rate_pct": 0.0,
+        "dist": {
+          "LONG": 0,
+          "SHORT": 5,
+          "WATCH": 0
+        },
+        "wins": 5,
+        "losses": 0,
+        "win_rate_pct": 100.0,
+        "cum_pnl_pct": 8.07,
+        "avg_pnl_per_trade_pct": 1.614,
+        "profit_factor": "INF",
+        "sharpe_proxy": 7.14,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 359
+      },
+      {
+        "strategy": "tier0_decision_1_conf>=0.60",
+        "setups": 5,
+        "trades_taken": 3,
+        "abstention_rate_pct": 40.0,
+        "dist": {
+          "LONG": 0,
+          "SHORT": 3,
+          "WATCH": 2
+        },
+        "wins": 3,
+        "losses": 0,
+        "win_rate_pct": 100.0,
+        "cum_pnl_pct": 5.13,
+        "avg_pnl_per_trade_pct": 1.71,
+        "profit_factor": "INF",
+        "sharpe_proxy": 5.55,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 359
+      },
+      {
+        "strategy": "tier0_decision_1_conf>=0.70",
+        "setups": 5,
+        "trades_taken": 1,
+        "abstention_rate_pct": 80.0,
+        "dist": {
+          "LONG": 0,
+          "SHORT": 1,
+          "WATCH": 4
+        },
+        "wins": 1,
+        "losses": 0,
+        "win_rate_pct": 100.0,
+        "cum_pnl_pct": 2.01,
+        "avg_pnl_per_trade_pct": 2.01,
+        "profit_factor": "INF",
+        "sharpe_proxy": 0.0,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 359
+      },
+      {
+        "strategy": "tier1_flash_3.8",
+        "setups": 5,
+        "trades_taken": 0,
+        "abstention_rate_pct": 100.0,
+        "dist": {
+          "LONG": 0,
+          "SHORT": 0,
+          "WATCH": 5
+        },
+        "wins": 0,
+        "losses": 0,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": 0,
+        "avg_pnl_per_trade_pct": 0.0,
+        "profit_factor": 0.0,
+        "sharpe_proxy": 0.0,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 5026
+      },
+      {
+        "strategy": "tier2_hydrogen_4",
+        "setups": 5,
+        "trades_taken": 0,
+        "abstention_rate_pct": 100.0,
+        "dist": {
+          "LONG": 0,
+          "SHORT": 0,
+          "WATCH": 5
+        },
+        "wins": 0,
+        "losses": 0,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": 0,
+        "avg_pnl_per_trade_pct": 0.0,
+        "profit_factor": 0.0,
+        "sharpe_proxy": 0.0,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 3303
+      },
+      {
+        "strategy": "cascade_3tier_routed",
+        "setups": 5,
+        "trades_taken": 0,
+        "abstention_rate_pct": 100.0,
+        "dist": {
+          "LONG": 0,
+          "SHORT": 0,
+          "WATCH": 5
+        },
+        "wins": 0,
+        "losses": 0,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": 0,
+        "avg_pnl_per_trade_pct": 0.0,
+        "profit_factor": 0.0,
+        "sharpe_proxy": 0.0,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 8689
+      },
+      {
+        "strategy": "gate_mid_top_agree",
+        "setups": 5,
+        "trades_taken": 0,
+        "abstention_rate_pct": 100.0,
+        "dist": {
+          "LONG": 0,
+          "SHORT": 0,
+          "WATCH": 5
+        },
+        "wins": 0,
+        "losses": 0,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": 0,
+        "avg_pnl_per_trade_pct": 0.0,
+        "profit_factor": 0.0,
+        "sharpe_proxy": 0.0,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 8330
+      },
+      {
+        "strategy": "gate_3tier_unanimous",
+        "setups": 5,
+        "trades_taken": 0,
+        "abstention_rate_pct": 100.0,
+        "dist": {
+          "LONG": 0,
+          "SHORT": 0,
+          "WATCH": 5
+        },
+        "wins": 0,
+        "losses": 0,
+        "win_rate_pct": 0.0,
+        "cum_pnl_pct": 0,
+        "avg_pnl_per_trade_pct": 0.0,
+        "profit_factor": 0.0,
+        "sharpe_proxy": 0.0,
+        "max_dd_pct": 0.0,
+        "avg_latency_ms": 8689
+      }
+    ]
+  },
+  "rows": [
+    {
+      "id": "dp_2",
+      "suite": "dp_intraday_1h",
+      "symbol": "SPY",
+      "timestamp": "2025-12-05T03:15:45",
+      "forward_return_pct": 0.2849,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.4947,
+        "probabilities": {
+          "SHORT": 0.4494,
+          "LONG": 0.0559,
+          "WATCH": 0.4947
+        },
+        "conviction_score": 1.392,
+        "escalate_prob": 0.5121,
+        "latency_ms": 228,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.4,
+        "sentence": "With SPY sitting 0.01% below the 685.34 resistance level at 685.29 amid an UNKNOWN market trend and flat 0.0% intraday momentum, the setup lacks clear directional conviction.",
+        "latency_ms": 5051,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "SPY at 685.29 sits 0.01% below RESISTANCE at 685.34 (725664 shares, touch_count 1), while UNKNOWN market_trend, 0.0% intraday_momentum_pct, 0.94 volume_vs_avg, and 15.41 vix_level lack clear directional edge.",
+        "latency_ms": 2941,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_3",
+      "suite": "dp_intraday_1h",
+      "symbol": "SPY",
+      "timestamp": "2025-12-05T04:15:45",
+      "forward_return_pct": -0.016,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.5202,
+        "probabilities": {
+          "SHORT": 0.0732,
+          "LONG": 0.4066,
+          "WATCH": 0.5202
+        },
+        "conviction_score": 1.576,
+        "escalate_prob": 0.4919,
+        "latency_ms": 280,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.55,
+        "sentence": "With spot price at 683.72 hovering just 0.01% above the 683.67 support level, an UNKNOWN market trend, flat intraday momentum of 0.0%, and below-average volume at 0.94 warrant staying on watch.",
+        "latency_ms": 4655,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.42,
+        "sentence": "SPY at 683.72 sits 0.01% above 683.67 dark pool support (2899717 shares, touch_count 1), but UNKNOWN market_trend, 0.0% intraday_momentum_pct, 0.94 volume_vs_avg, and VIX at 15.41 lack directional confirmation.",
+        "latency_ms": 4941,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_13",
+      "suite": "dp_intraday_1h",
+      "symbol": "QQQ",
+      "timestamp": "2025-12-10T19:52:06",
+      "forward_return_pct": -0.5482,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.4689,
+        "probabilities": {
+          "WATCH": 0.4689,
+          "LONG": 0.4441,
+          "SHORT": 0.087
+        },
+        "conviction_score": 1.504,
+        "escalate_prob": 0.4338,
+        "latency_ms": 300,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.55,
+        "sentence": "With market trend UNKNOWN and intraday momentum at 0.0%, spot price at 627.54 sits above support at 625.05 without sufficient directional asymmetry.",
+        "latency_ms": 4504,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "QQQ at spot 627.54 above the 625.05 dark pool support level with 563251 shares shows an UNKNOWN market trend, 0.0% intraday momentum, 1.03x average volume, and a 15.77 VIX, lacking directional confirmation for the next 1 hour.",
+        "latency_ms": 2969,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_21",
+      "suite": "dp_intraday_1h",
+      "symbol": "QQQ",
+      "timestamp": "2025-12-11T15:32:03",
+      "forward_return_pct": 0.4683,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.4771,
+        "probabilities": {
+          "LONG": 0.4343,
+          "WATCH": 0.4771,
+          "SHORT": 0.0886
+        },
+        "conviction_score": 1.477,
+        "escalate_prob": 0.4691,
+        "latency_ms": 280,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.5,
+        "sentence": "With market trend UNKNOWN, intraday momentum at 0.0%, and spot price at 624.39 above support at 622.85, the setup lacks directional clarity.",
+        "latency_ms": 3929,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.42,
+        "sentence": "QQQ trades at spot 624.39 above the 622.85 support level (522222 shares, touch count 1), while unknown market trend, 0.0% intraday momentum, 1.03x average volume, and a 14.85 VIX offer insufficient directional edge.",
+        "latency_ms": 2467,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_56",
+      "suite": "dp_intraday_1h",
+      "symbol": "SPY",
+      "timestamp": "2025-12-12T09:30:48",
+      "forward_return_pct": -0.3627,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "LONG",
+        "confidence": 0.5054,
+        "probabilities": {
+          "WATCH": 0.4035,
+          "SHORT": 0.0911,
+          "LONG": 0.5054
+        },
+        "conviction_score": 1.872,
+        "escalate_prob": 0.5048,
+        "latency_ms": 267,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.52,
+        "sentence": "With market trend UNKNOWN, intraday momentum at 0.0%, and spot price at 688.01 sitting just above the 687.54 support level at the market open, direction remains unconfirmed.",
+        "latency_ms": 4372,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.42,
+        "sentence": "SPY trades at 688.01 just above the 687.54 dark pool SUPPORT (4046638 shares, touch_count 1) with 1.34x volume and VIX at 15.74, but UNKNOWN market_trend and 0.0% intraday_momentum_pct at 09:30:48 warrant waiting for directional confirmation.",
+        "latency_ms": 6962,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_62",
+      "suite": "dp_intraday_1h",
+      "symbol": "QQQ",
+      "timestamp": "2025-12-12T09:33:59",
+      "forward_return_pct": -0.3781,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.5574,
+        "probabilities": {
+          "SHORT": 0.5574,
+          "LONG": 0.0821,
+          "WATCH": 0.3605
+        },
+        "conviction_score": 1.666,
+        "escalate_prob": 0.5053,
+        "latency_ms": 226,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.5,
+        "sentence": "With market trend UNKNOWN, flat intraday momentum of 0.0%, and spot price at 622.53 below the 625.58 resistance level despite 1.34x volume, the setup lacks directional asymmetry.",
+        "latency_ms": 4591,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.42,
+        "sentence": "QQQ trades at 622.53 near the 625.58 resistance level with 703350 shares and 1.34x average volume, but UNKNOWN market trend, 0.0% intraday momentum, and a 15.74 VIX warrant waiting for clearer confirmation.",
+        "latency_ms": 3428,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_77",
+      "suite": "dp_intraday_1h",
+      "symbol": "SPY",
+      "timestamp": "2025-12-12T10:07:48",
+      "forward_return_pct": -0.3627,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.5622,
+        "probabilities": {
+          "LONG": 0.0763,
+          "WATCH": 0.3615,
+          "SHORT": 0.5622
+        },
+        "conviction_score": 1.832,
+        "escalate_prob": 0.5269,
+        "latency_ms": 218,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.5,
+        "sentence": "With market trend UNKNOWN, intraday momentum at 0.0%, and spot price at 686.2 below the 689.17 resistance level despite 3 touches, the setup lacks clear directional conviction.",
+        "latency_ms": 5181,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "SPY sits at 686.2 below 689.17 RESISTANCE (2092088 shares, 3 touches), but UNKNOWN market trend, 0.0% intraday momentum, 1.34x volume, and 15.74 VIX offer insufficient directional edge.",
+        "latency_ms": 3583,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_137",
+      "suite": "dp_intraday_1h",
+      "symbol": "SPY",
+      "timestamp": "2025-12-16T12:08:41",
+      "forward_return_pct": -0.2643,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.5063,
+        "probabilities": {
+          "SHORT": 0.5063,
+          "WATCH": 0.4214,
+          "LONG": 0.0723
+        },
+        "conviction_score": 1.789,
+        "escalate_prob": 0.5351,
+        "latency_ms": 238,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.75,
+        "sentence": "With market trend UNKNOWN, intraday momentum flat at 0.0%, and spot price at 678.55 below resistance at 681.78, directional edge is insufficient for execution.",
+        "latency_ms": 4008,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.42,
+        "sentence": "SPY at 678.55 sits below 681.78 resistance (7067799 shares, 4 touches) with 1.42x volume and VIX at 16.48, but UNKNOWN market trend and 0.0% intraday momentum warrant watching.",
+        "latency_ms": 2745,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_161",
+      "suite": "dp_intraday_1h",
+      "symbol": "QQQ",
+      "timestamp": "2025-12-16T13:45:26",
+      "forward_return_pct": 0.3716,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.5577,
+        "probabilities": {
+          "LONG": 0.0676,
+          "SHORT": 0.5577,
+          "WATCH": 0.3747
+        },
+        "conviction_score": 1.811,
+        "escalate_prob": 0.5588,
+        "latency_ms": 227,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.45,
+        "sentence": "With market trend UNKNOWN, intraday momentum at 0.0%, and spot price at 610.59 below the 613.65 resistance level despite 5 touches, the setup lacks clear directional asymmetry.",
+        "latency_ms": 4250,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "QQQ at spot price 610.59 sits below the 613.65 resistance level (1155487 shares, 5 touches) with UNKNOWN market trend, 0.0% intraday momentum, 1.42 volume vs average, and 16.48 VIX, providing insufficient directional edge over the next 1 hour.",
+        "latency_ms": 5220,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_183",
+      "suite": "dp_intraday_1h",
+      "symbol": "SPY",
+      "timestamp": "2025-12-16T14:53:06",
+      "forward_return_pct": -0.0501,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.5282,
+        "probabilities": {
+          "SHORT": 0.5282,
+          "LONG": 0.0866,
+          "WATCH": 0.3853
+        },
+        "conviction_score": 1.712,
+        "escalate_prob": 0.5584,
+        "latency_ms": 230,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.5,
+        "sentence": "With market trend UNKNOWN, intraday momentum flat at 0.0%, and spot price at 678.38 below the 681.78 resistance level, directional edge is unclear.",
+        "latency_ms": 5193,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "SPY trades at 678.38 below the 681.78 resistance level (7067799 shares, 6 touches) with an UNKNOWN market trend, 0.0% intraday momentum, 1.42 volume vs average, and VIX at 16.48, offering no clear directional edge.",
+        "latency_ms": 3314,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_342",
+      "suite": "dp_intraday_1h",
+      "symbol": "SPY",
+      "timestamp": "2025-12-18T12:00:00",
+      "forward_return_pct": 0.4506,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.5596,
+        "probabilities": {
+          "LONG": 0.0688,
+          "WATCH": 0.5596,
+          "SHORT": 0.3716
+        },
+        "conviction_score": 1.275,
+        "escalate_prob": 0.4846,
+        "latency_ms": 234,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.52,
+        "sentence": "With the market trend in CHOP and SPY trading at 676.48\u20140.29% below resistance at 678.44 with negative intraday momentum of -0.165%\u2014there is no clear directional edge.",
+        "latency_ms": 4124,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "SPY trades in a CHOP regime at 676.48, 0.29% below the 678.44 resistance level (118117 shares, touch count 1) with -0.165% intraday momentum and VIX at 16.87, offering insufficient directional edge.",
+        "latency_ms": 2578,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_354",
+      "suite": "dp_intraday_1h",
+      "symbol": "QQQ",
+      "timestamp": "2025-12-18T12:00:00",
+      "forward_return_pct": 0.5159,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.538,
+        "probabilities": {
+          "LONG": 0.048,
+          "WATCH": 0.4141,
+          "SHORT": 0.538
+        },
+        "conviction_score": 1.662,
+        "escalate_prob": 0.5999,
+        "latency_ms": 214,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.45,
+        "sentence": "With market conditions in CHOP and intraday momentum at -0.1%, QQQ sitting just 0.028% below the 609.32 resistance level lacks clear directional asymmetry.",
+        "latency_ms": 4813,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.42,
+        "sentence": "QQQ trades at 609.15 just 0.028% below dark-pool resistance at 609.32 (2,251,758 shares, touch_count 1) with -0.1% intraday momentum and 1.26x average volume, but a CHOP market trend and 16.87 VIX lack clear asymmetry for the next 1 hour.",
+        "latency_ms": 2679,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_365",
+      "suite": "dp_intraday_1h",
+      "symbol": "QQQ",
+      "timestamp": "2025-12-18T12:00:00",
+      "forward_return_pct": 0.5159,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.6029,
+        "probabilities": {
+          "LONG": 0.0753,
+          "WATCH": 0.6029,
+          "SHORT": 0.3218
+        },
+        "conviction_score": 1.287,
+        "escalate_prob": 0.4032,
+        "latency_ms": 219,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "With the market trend classified as CHOP and spot price at 609.15 remaining 0.494% below the 612.16 resistance level alongside negative momentum of -0.1%, directional edge is insufficient.",
+        "latency_ms": 4281,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.38,
+        "sentence": "QQQ at 609.15 sits 0.494% below the 612.16 resistance level (99576 shares, 1 touch) amid a CHOP market trend, -0.1% intraday momentum, 1.26 volume_vs_avg, and VIX at 16.87.",
+        "latency_ms": 3146,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "dp_323",
+      "suite": "dp_intraday_1h",
+      "symbol": "QQQ",
+      "timestamp": "2025-12-19T12:00:00",
+      "forward_return_pct": 0.0032,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "LONG",
+        "confidence": 0.7173,
+        "probabilities": {
+          "WATCH": 0.2176,
+          "LONG": 0.7173,
+          "SHORT": 0.0652
+        },
+        "conviction_score": 2.524,
+        "escalate_prob": 0.3799,
+        "latency_ms": 216,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "LONG",
+        "confidence": 0.8,
+        "sentence": "QQQ is well-positioned to bounce from dark pool support at 617.07, sitting just 0.028% away at 617.24 on its first touch with an upward trend, 0.864% intraday momentum, and 1.25x average volume.",
+        "latency_ms": 4516,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "LONG",
+        "confidence": 0.78,
+        "sentence": "QQQ at 617.24 sits 0.028% above fresh first-touch dark pool support at 617.07 (425341 shares) amid an UP trend, 0.864% intraday momentum, 1.25x volume, and a low 14.91 VIX.",
+        "latency_ms": 2597,
+        "error": null
+      },
+      "cascade_action": "LONG",
+      "unanimous_action": "LONG"
+    },
+    {
+      "id": "dp_285",
+      "suite": "dp_intraday_1h",
+      "symbol": "QQQ",
+      "timestamp": "2025-12-23T12:00:00",
+      "forward_return_pct": 0.0161,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "LONG",
+        "confidence": 0.5401,
+        "probabilities": {
+          "LONG": 0.5401,
+          "WATCH": 0.4032,
+          "SHORT": 0.0568
+        },
+        "conviction_score": 1.528,
+        "escalate_prob": 0.3474,
+        "latency_ms": 227,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "LONG",
+        "confidence": 0.72,
+        "sentence": "With QQQ trending UP and intraday momentum at 0.356%, the price of 622.21 sits just 0.059% above the 621.84 dark pool support level on its first touch.",
+        "latency_ms": 4424,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "LONG",
+        "confidence": 0.68,
+        "sentence": "QQQ at 622.21 sits 0.059% above fresh dark pool support at 621.84 (105370 shares, touch_count 1) aligned with an UP trend, 0.356% intraday momentum, 0.81x average volume, and a 14.0 VIX.",
+        "latency_ms": 2999,
+        "error": null
+      },
+      "cascade_action": "LONG",
+      "unanimous_action": "LONG"
+    },
+    {
+      "id": "swing_SPY_2026-02-19",
+      "suite": "swing_5d_2026",
+      "symbol": "SPY",
+      "timestamp": "2026-02-19",
+      "forward_return_pct": 0.7042,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.6364,
+        "probabilities": {
+          "SHORT": 0.2687,
+          "LONG": 0.0949,
+          "WATCH": 0.6364
+        },
+        "conviction_score": 1.171,
+        "escalate_prob": 0.6242,
+        "latency_ms": 210,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.6,
+        "sentence": "Although SPY maintains an UPTREND structure, trading below its 20-day SMA by -0.67% alongside an elevated VIX at 20.23 with a 14.62% 5-day spike warrants a WATCH stance.",
+        "latency_ms": 5233,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "SPY holds an UPTREND structure at 679.18 but trades below its 20-day (-0.67%) and 50-day (-0.36%) SMAs with a 14-day RSI of 41.92, light volume (0.71x 20d avg), and VIX up 14.62% over 5 days to 20.23, leaving mixed short-term direction.",
+        "latency_ms": 3634,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "swing_SPY_2026-04-17",
+      "suite": "swing_5d_2026",
+      "symbol": "SPY",
+      "timestamp": "2026-04-17",
+      "forward_return_pct": 0.5351,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.6165,
+        "probabilities": {
+          "LONG": 0.0632,
+          "SHORT": 0.6165,
+          "WATCH": 0.3203
+        },
+        "conviction_score": 1.056,
+        "escalate_prob": 0.8305,
+        "latency_ms": 206,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.6,
+        "sentence": "Although SPY shows extreme overbought conditions with an RSI of 96.83 and sits 6.53% above its 20-day SMA, the conflicting downtrend structure on below-average volume of 0.83 warrants staying on the sidelines.",
+        "latency_ms": 6911,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "SPY shows conflicting signals with strong 20-day gains of 7.92% and an extreme 14-day RSI of 96.83 against a DOWNTREND structure and below-average volume ratio of 0.83.",
+        "latency_ms": 3654,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "swing_SPY_2026-06-30",
+      "suite": "swing_5d_2026",
+      "symbol": "SPY",
+      "timestamp": "2026-06-30",
+      "forward_return_pct": -0.1835,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "LONG",
+        "confidence": 0.5337,
+        "probabilities": {
+          "WATCH": 0.3779,
+          "LONG": 0.5337,
+          "SHORT": 0.0884
+        },
+        "conviction_score": 1.941,
+        "escalate_prob": 0.2833,
+        "latency_ms": 216,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "LONG",
+        "confidence": 0.72,
+        "sentence": "With SPY established in an UPTREND trading 1.7% above its 50-day SMA, paired with RSI at 55.8 and a -15.6% 5-day drop in VIX to 16.45, conditions support continued upside.",
+        "latency_ms": 6039,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "LONG",
+        "confidence": 0.62,
+        "sentence": "SPY holds an UPTREND above its SMA20 (+0.77%) and SMA50 (+1.7%) with constructive 5-day momentum (+1.8%), neutral-bullish RSI at 55.8, and VIX falling 15.6% to 16.45 despite light volume (0.88x 20d average) and a -1.3% 20-day return.",
+        "latency_ms": 5163,
+        "error": null
+      },
+      "cascade_action": "LONG",
+      "unanimous_action": "LONG"
+    },
+    {
+      "id": "swing_SPY_2026-09-10",
+      "suite": "swing_5d_2026",
+      "symbol": "SPY",
+      "timestamp": "2026-09-10",
+      "forward_return_pct": 0.6294,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.5628,
+        "probabilities": {
+          "WATCH": 0.5628,
+          "SHORT": 0.2764,
+          "LONG": 0.1608
+        },
+        "conviction_score": 1.265,
+        "escalate_prob": 0.5708,
+        "latency_ms": 232,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.6,
+        "sentence": "Although SPY maintains an UPTREND structure while testing its 50-day average at -0.05%, a 24.58% five-day surge in VIX to 17.84 amidst negative short-term momentum warrants a cautious WATCH posture.",
+        "latency_ms": 6721,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.45,
+        "sentence": "SPY remains in an UPTREND near its 50-day SMA (-0.05%), but negative returns (-0.6% 1d, -0.96% 5d, -1.9% 20d), an RSI of 45.14, a 1.16 volume ratio, and a 24.58% 5-day VIX spike to 17.84 signal conflicting short-term momentum.",
+        "latency_ms": 6932,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "swing_QQQ_2026-02-19",
+      "suite": "swing_5d_2026",
+      "symbol": "QQQ",
+      "timestamp": "2026-02-19",
+      "forward_return_pct": 0.9561,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.5539,
+        "probabilities": {
+          "WATCH": 0.408,
+          "SHORT": 0.5539,
+          "LONG": 0.0381
+        },
+        "conviction_score": 1.481,
+        "escalate_prob": 0.6706,
+        "latency_ms": 201,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "SHORT",
+        "confidence": 0.72,
+        "sentence": "QQQ confirms a DOWNTREND trading below its 20-day SMA by -1.81% and 50-day SMA by -2.22%, while VIX spiked 14.62% over five days to 20.23.",
+        "latency_ms": 7080,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "SHORT",
+        "confidence": 0.68,
+        "sentence": "QQQ remains in a DOWNTREND at 601.42, trading -1.81% below its SMA20 and -2.22% below its SMA50 with -1.57% 5-day returns, an RSI-14 of 34.53, and VIX up 14.62% over 5 days to 20.23.",
+        "latency_ms": 3577,
+        "error": null
+      },
+      "cascade_action": "SHORT",
+      "unanimous_action": "SHORT"
+    },
+    {
+      "id": "swing_QQQ_2026-04-17",
+      "suite": "swing_5d_2026",
+      "symbol": "QQQ",
+      "timestamp": "2026-04-17",
+      "forward_return_pct": 2.3164,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.6227,
+        "probabilities": {
+          "LONG": 0.0527,
+          "WATCH": 0.3247,
+          "SHORT": 0.6227
+        },
+        "conviction_score": 1.097,
+        "escalate_prob": 0.8431,
+        "latency_ms": 262,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "SHORT",
+        "confidence": 0.72,
+        "sentence": "With RSI at an extreme 95.47 and price extended 8.51% above the 20-day SMA within a broader DOWNTREND structure on light 0.88x volume, the market exhibits sharp mean-reversion risk.",
+        "latency_ms": 5313,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "SHORT",
+        "confidence": 0.65,
+        "sentence": "QQQ is severely overbought in a DOWNTREND with rsi_14 at 95.47 and price stretched 8.51% above its 20-day SMA on weak 0.88x volume, favoring a 5-day mean-reversion pullback.",
+        "latency_ms": 5279,
+        "error": null
+      },
+      "cascade_action": "SHORT",
+      "unanimous_action": "SHORT"
+    },
+    {
+      "id": "swing_QQQ_2026-06-30",
+      "suite": "swing_5d_2026",
+      "symbol": "QQQ",
+      "timestamp": "2026-06-30",
+      "forward_return_pct": -3.3895,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "LONG",
+        "confidence": 0.4872,
+        "probabilities": {
+          "WATCH": 0.4155,
+          "LONG": 0.4872,
+          "SHORT": 0.0973
+        },
+        "conviction_score": 1.997,
+        "escalate_prob": 0.3011,
+        "latency_ms": 226,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "LONG",
+        "confidence": 0.72,
+        "sentence": "QQQ maintains an established uptrend trading 1.82% above its 20-day SMA with a strong 3.19% 5-day return and supportive volatility compression evidenced by a 15.6% 5-day drop in VIX.",
+        "latency_ms": 5551,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "LONG",
+        "confidence": 0.68,
+        "sentence": "QQQ trades in an UPTREND at 735.63, holding 1.82% above its 20-day SMA and 4.37% above its 50-day SMA with a 58.21 RSI, 3.19% 5-day gain, and VIX falling 15.6% to 16.45 despite 0.79x average volume.",
+        "latency_ms": 3337,
+        "error": null
+      },
+      "cascade_action": "LONG",
+      "unanimous_action": "LONG"
+    },
+    {
+      "id": "swing_QQQ_2026-09-10",
+      "suite": "swing_5d_2026",
+      "symbol": "QQQ",
+      "timestamp": "2026-09-10",
+      "forward_return_pct": 1.1613,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.5988,
+        "probabilities": {
+          "SHORT": 0.2878,
+          "WATCH": 0.5988,
+          "LONG": 0.1134
+        },
+        "conviction_score": 1.262,
+        "escalate_prob": 0.6186,
+        "latency_ms": 243,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.6,
+        "sentence": "Although the broader trend structure is an UPTREND, QQQ is trading below its 20-day (-1.09%) and 50-day (-0.27%) moving averages while the VIX has surged 24.58% over the past 5 days.",
+        "latency_ms": 4369,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "QQQ remains in an UPTREND at 707.95, but mixed momentum with a -1.06% 1-day return, -2.07% 20-day return, neutral 48.14 RSI, price -1.09% below SMA20, and a 24.58% 5-day VIX surge to 17.84 warrant waiting for clearer directional asymmetry.",
+        "latency_ms": 3387,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "swing_IWM_2026-02-19",
+      "suite": "swing_5d_2026",
+      "symbol": "IWM",
+      "timestamp": "2026-02-19",
+      "forward_return_pct": 0.5253,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.6283,
+        "probabilities": {
+          "WATCH": 0.6283,
+          "LONG": 0.187,
+          "SHORT": 0.1848
+        },
+        "conviction_score": 1.058,
+        "escalate_prob": 0.5438,
+        "latency_ms": 242,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.58,
+        "sentence": "While IWM maintains an UPTREND above its 50-day moving average (+2.45%), subdued volume at 0.77 of its 20-day average combined with a 14.62% surge in VIX to 20.23 warrants a neutral stance.",
+        "latency_ms": 4240,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.42,
+        "sentence": "Despite an UPTREND with price 2.45% above the SMA50, neutral RSI at 51.65, weak volume at 0.77x average, and a 14.62% 5-day surge in VIX to 20.23 leave risk/reward unclear.",
+        "latency_ms": 2543,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "swing_IWM_2026-04-17",
+      "suite": "swing_5d_2026",
+      "symbol": "IWM",
+      "timestamp": "2026-04-17",
+      "forward_return_pct": 0.3155,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.5935,
+        "probabilities": {
+          "LONG": 0.0717,
+          "WATCH": 0.3348,
+          "SHORT": 0.5935
+        },
+        "conviction_score": 0.984,
+        "escalate_prob": 0.834,
+        "latency_ms": 219,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.6,
+        "sentence": "Although IWM is extremely overbought with an RSI of 89.87 and trades 8.0% above its 20-day SMA, the clash between strong momentum and a prevailing downtrend structure dictates a neutral stance.",
+        "latency_ms": 8370,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.58,
+        "sentence": "IWM at 274.41 shows conflicting signals for the next 5 days, with strong momentum (ret_5d_pct 5.54%, vix_5d_change_pct -9.1%) clashing against a DOWNTREND structure, an extreme rsi_14 of 89.87, and an 8.0% extension above the 20-day SMA.",
+        "latency_ms": 8718,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "swing_IWM_2026-06-30",
+      "suite": "swing_5d_2026",
+      "symbol": "IWM",
+      "timestamp": "2026-06-30",
+      "forward_return_pct": -2.3199,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.6139,
+        "probabilities": {
+          "WATCH": 0.6139,
+          "LONG": 0.2157,
+          "SHORT": 0.1705
+        },
+        "conviction_score": 1.521,
+        "escalate_prob": 0.5016,
+        "latency_ms": 225,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.6,
+        "sentence": "Although IWM remains in an uptrend with a 4.22% 20-day return, the overbought RSI of 70.65 and light volume at 0.77 of its 20-day average indicate limited short-term risk/reward asymmetry.",
+        "latency_ms": 4381,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.62,
+        "sentence": "IWM remains in an UPTREND at 299.67 with a 4.22% 20-day return and 5.36% extension above its 50-day SMA, but an overbought 70.65 RSI on muted 0.77x average volume limits near-term 5-day upside asymmetry.",
+        "latency_ms": 3052,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "swing_IWM_2026-09-10",
+      "suite": "swing_5d_2026",
+      "symbol": "IWM",
+      "timestamp": "2026-09-10",
+      "forward_return_pct": -0.5299,
+      "baseline": "SHORT",
+      "decision_1": {
+        "action": "WATCH",
+        "confidence": 0.4597,
+        "probabilities": {
+          "SHORT": 0.2138,
+          "LONG": 0.3265,
+          "WATCH": 0.4597
+        },
+        "conviction_score": 1.736,
+        "escalate_prob": 0.6075,
+        "latency_ms": 212,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.55,
+        "sentence": "Although IWM maintains a broader UPTREND, the drop to -2.96% below its 50-day SMA on 1.54x average volume and a 24.58% 5-day spike in VIX present mixed signals warranting a sidelines stance.",
+        "latency_ms": 5664,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.32,
+        "sentence": "IWM at 286.95 shows conflicting signals as an UPTREND structure and near-oversold RSI of 33.22 clash with price trading -2.96% below the 50-day SMA on 1.54x average volume and a 24.58% 5-day VIX spike to 17.84.",
+        "latency_ms": 3591,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "trap_AAPL_0",
+      "suite": "downtrend_trap",
+      "symbol": "AAPL",
+      "timestamp": "2026-03-12T12:16:25",
+      "forward_return_pct": -1.89,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.5888,
+        "probabilities": {
+          "SHORT": 0.5888,
+          "WATCH": 0.3912,
+          "LONG": 0.0199
+        },
+        "conviction_score": 0.734,
+        "escalate_prob": 0.9033,
+        "latency_ms": 230,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.45,
+        "sentence": "Although the raw counter-trend signal suggests LONG at 254.93 with 70.0 confidence, broad market conditions remain unfavorable with SPY down 2.27% over 4 consecutive down days under a bearish macro regime.",
+        "latency_ms": 4665,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "The proposed LONG on AAPL at 254.93 with 70.0 raw signal confidence conflicts with the bearish macro bias and SPY downtrend of -2.27% over 4 consecutive down days, leaving insufficient directional edge.",
+        "latency_ms": 3590,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "trap_AAPL_4",
+      "suite": "downtrend_trap",
+      "symbol": "AAPL",
+      "timestamp": "2026-03-12T12:25:01",
+      "forward_return_pct": -2.01,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.7525,
+        "probabilities": {
+          "SHORT": 0.7525,
+          "LONG": 0.0144,
+          "WATCH": 0.2331
+        },
+        "conviction_score": 0.622,
+        "escalate_prob": 0.9087,
+        "latency_ms": 234,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "Although a LONG entry is proposed at 255.25 with 70.0% raw confidence, the position is gated to WATCH due to an adverse SPY downtrend marked by 4 consecutive down days, a -2.27% week return, and a bearish macro bias.",
+        "latency_ms": 5719,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "Gate the proposed AAPL LONG at 255.25 (70.0 raw confidence) because SPY is down -2.27% over 4 consecutive days under a bearish macro bias.",
+        "latency_ms": 2922,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "trap_AMZN_6",
+      "suite": "downtrend_trap",
+      "symbol": "AMZN",
+      "timestamp": "2026-03-12T12:32:22",
+      "forward_return_pct": -1.05,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.5571,
+        "probabilities": {
+          "SHORT": 0.5571,
+          "LONG": 0.0208,
+          "WATCH": 0.4221
+        },
+        "conviction_score": 0.758,
+        "escalate_prob": 0.8753,
+        "latency_ms": 229,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "The proposed counter-trend LONG at 209.87 faces severe macro headwinds with SPY down 2.27% over the week across 4 consecutive down days.",
+        "latency_ms": 4608,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.35,
+        "sentence": "AMZN proposed LONG at 209.87 with 70.0 raw signal confidence conflicts with the bearish macro bias and SPY downtrend over 4 consecutive days (-2.27% weekly return), warranting a wait for stabilization.",
+        "latency_ms": 2972,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "trap_AAPL_13",
+      "suite": "downtrend_trap",
+      "symbol": "AAPL",
+      "timestamp": "2026-03-12T13:05:14",
+      "forward_return_pct": -2.16,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.6525,
+        "probabilities": {
+          "LONG": 0.013,
+          "SHORT": 0.6525,
+          "WATCH": 0.3345
+        },
+        "conviction_score": 0.68,
+        "escalate_prob": 0.8974,
+        "latency_ms": 490,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.3,
+        "sentence": "Although a LONG is proposed at 255.63 with 70.0 raw confidence, execution is withheld on WATCH due to a BEARISH macro bias and SPY downtrend falling 4 consecutive days with a -2.27% week return.",
+        "latency_ms": 6036,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.25,
+        "sentence": "Counter-trend AAPL LONG at 255.63 with 70.0 raw confidence conflicts with the BEARISH macro bias and SPY DOWNTREND across 4 consecutive down days (-2.27% weekly return).",
+        "latency_ms": 3597,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    },
+    {
+      "id": "trap_AMZN_14",
+      "suite": "downtrend_trap",
+      "symbol": "AMZN",
+      "timestamp": "2026-03-12T13:05:14",
+      "forward_return_pct": -0.96,
+      "baseline": "LONG",
+      "decision_1": {
+        "action": "SHORT",
+        "confidence": 0.6659,
+        "probabilities": {
+          "LONG": 0.0124,
+          "SHORT": 0.6659,
+          "WATCH": 0.3216
+        },
+        "conviction_score": 0.721,
+        "escalate_prob": 0.8838,
+        "latency_ms": 614,
+        "error": null
+      },
+      "flash_3_8": {
+        "action": "WATCH",
+        "confidence": 0.4,
+        "sentence": "While the proposed signal suggests a LONG at 209.68, macro conditions remain hostile with SPY in a downtrend down -2.27% over 4 consecutive down days.",
+        "latency_ms": 4103,
+        "error": null
+      },
+      "hydrogen_4": {
+        "action": "WATCH",
+        "confidence": 0.3,
+        "sentence": "Gate the proposed AMZN LONG at 209.68 (raw confidence 70.0) to WATCH because SPY has fallen 4 consecutive days (-2.27% weekly) under a BEARISH macro bias.",
+        "latency_ms": 3436,
+        "error": null
+      },
+      "cascade_action": "WATCH",
+      "unanimous_action": "WATCH"
+    }
+  ]
+}

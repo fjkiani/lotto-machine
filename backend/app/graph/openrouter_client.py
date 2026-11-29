@@ -32,7 +32,7 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/chat/completions"
 # Legacy id. llm_client.resolve_model remaps this exact string to OPENROUTER_MODEL.
 NEMOTRON_MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
 
-# Model role registry — every role uses the working OpenRouter model.
+# Model role registry — OpenRouter fallback ids; Gemini routes by ROLE_TIER_REGISTRY.
 MODEL_REGISTRY = {
     "macro":     OPENROUTER_MODEL,
     "flow":      OPENROUTER_MODEL,
@@ -42,15 +42,26 @@ MODEL_REGISTRY = {
     "explain":   OPENROUTER_MODEL,
 }
 
+# Gemini tier routing by role: mid -> gemini-3.8-flash, top -> gemini-4-hydrogen.
+ROLE_TIER_REGISTRY = {
+    "macro":     "mid",
+    "flow":      "mid",
+    "regime":    "mid",
+    "quick":     "mid",
+    "explain":   "mid",
+    "synthesis": "top",
+    "top":       "top",
+}
+
 # In-memory response cache (prompt_hash → {content, expires})
 _cache: Dict[str, Any] = {}
 _CACHE_TTL = 600  # 10 minutes
 
 
-def _cache_key(model: str, prompt: str) -> str:
+def _cache_key(model: str, prompt: str, tier: Optional[str] = None) -> str:
     from backend.app.graph.llm_client import active_provider
 
-    return hashlib.md5(f"{active_provider()}:{model}:{prompt}".encode()).hexdigest()
+    return hashlib.md5(f"{active_provider()}:{tier or 'mid'}:{model}:{prompt}".encode()).hexdigest()
 
 
 def _dispatch_llm(
@@ -131,20 +142,24 @@ def call_openrouter(
     max_tokens: int = 600,
     timeout: int = 15,
     use_cache: bool = True,
+    provider: Optional[str] = None,
+    tier: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Call the working LLM with automatic model selection by role.
-    All roles route to the OpenRouter default (baidu/ernie-5.5-flash-preview:free).
-    Returns: {"content": str, "model": str, "source": "openrouter"|"cache"|"error"}
+    Call the active LLM with automatic tier routing by role:
+      - synthesis/top -> gemini-4-hydrogen (top-level reasoning)
+      - macro/flow/regime/quick/explain -> gemini-3.8-flash (mid-level reasoning)
+    Returns: {"content": str, "model": str, "tier": str, "source": str}
     """
     resolved_model = model or MODEL_REGISTRY.get(role, OPENROUTER_MODEL)
+    resolved_tier = tier or ROLE_TIER_REGISTRY.get(role, "mid")
 
     # Cache check
     if use_cache:
-        key = _cache_key(resolved_model, prompt)
+        key = _cache_key(resolved_model, prompt, resolved_tier)
         cached = _cache.get(key)
         if cached and cached["expires"] > time.time():
-            logger.debug(f"Cache hit for {resolved_model}")
+            logger.debug(f"Cache hit for {resolved_model} ({resolved_tier})")
             return {**cached["data"], "source": "cache"}
 
     messages = []
@@ -152,7 +167,14 @@ def call_openrouter(
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": prompt})
 
-    content = _openrouter_post(messages, resolved_model, max_tokens, timeout)
+    content = _openrouter_post(
+        messages,
+        resolved_model,
+        max_tokens,
+        timeout,
+        provider=provider,
+        tier=resolved_tier,
+    )
     if content:
         from backend.app.graph.llm_client import last_completion
 
@@ -160,12 +182,13 @@ def call_openrouter(
         result = {
             "content": content,
             "model": meta.get("model") or resolved_model,
+            "tier": meta.get("tier") or resolved_tier,
             "source": meta.get("provider") or "openrouter",
             "provider": meta.get("provider") or "openrouter",
             "reasoning_tokens": meta.get("reasoning_tokens"),
         }
         if use_cache:
-            _cache[_cache_key(resolved_model, prompt)] = {
+            _cache[_cache_key(resolved_model, prompt, resolved_tier)] = {
                 "data": result,
                 "expires": time.time() + _CACHE_TTL,
             }
