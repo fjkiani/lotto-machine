@@ -301,7 +301,7 @@ async def get_win_rates():
     Get per-checker win rates over 7 days.
     
     Primary source: checker_win_rates table.
-    Fallback: computes dark_pool win rate from dp_learning.db (89.8% WR proven).
+    Fallback: computes dark_pool bounce rate from dp_learning.db (UNPROVEN_BOUNCE_ARTIFACT).
     """
     import sqlite3
     from pathlib import Path
@@ -345,7 +345,11 @@ async def get_win_rates():
                 "total_trades": total,
                 "bounces": bounces,
                 "breaks": breaks,
-                "source": "dp_learning.db (computed)"
+                "source": "dp_learning.db (computed)",
+                "edge_evidence_tier": "UNPROVEN_BOUNCE_ARTIFACT",
+                "round3_note": (
+                    "Bounce % is not a proven tradeable edge; see artifacts/round3_summary.json"
+                ),
             }
             conn.close()
     except Exception as e:

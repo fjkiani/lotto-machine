@@ -1046,6 +1046,41 @@ async def oracle_analyze(req: OracleRequest, request: Request):
         }
 
 
+class RegimeCheckRequest(BaseModel):
+    symbol: str = "SPY"
+    proposed_action: str
+    kill_count: int = 0
+    include_gemini_decision: bool = False
+
+
+@router.get("/oracle/regime-edge")
+async def oracle_regime_edge(
+    symbols: Optional[str] = None,
+    include_gemini_decision: bool = False,
+):
+    """Point-in-time high-VIX regime signals (Round-3 mechanical edges)."""
+    from backend.app.signals.high_vix_regime_engine import evaluate_regime_edge
+
+    sym_list = [s.strip().upper() for s in (symbols or "SPY,QQQ,IWM").split(",") if s.strip()]
+    return evaluate_regime_edge(
+        symbols=sym_list,
+        include_gemini_decision=include_gemini_decision,
+    )
+
+
+@router.post("/oracle/regime-check")
+async def oracle_regime_check(req: RegimeCheckRequest):
+    """Vet a proposed trade against crash-short veto + triple-kill sizing."""
+    from backend.app.signals.high_vix_regime_engine import vet_proposed_trade
+
+    return vet_proposed_trade(
+        symbol=req.symbol,
+        proposed_action=req.proposed_action,
+        kill_count=req.kill_count,
+        include_gemini_decision=req.include_gemini_decision,
+    )
+
+
 @router.post("/oracle/or-brief")
 async def oracle_openrouter_brief(payload: dict = None):
     """Oracle brief via OpenRouter — uses gpt-oss-120b:free for synthesis.

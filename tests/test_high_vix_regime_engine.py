@@ -1,0 +1,179 @@
+"""High-VIX regime engine + oracle route tests (no skipped cases)."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from backend.app.signals import high_vix_regime_engine as hve
+
+
+def _synthetic_bars(
+    n: int = 65,
+    end_mult: float = 0.82,
+    last_ret: float = -0.015,
+    penult_ret: float = -0.008,
+) -> pd.DataFrame:
+    dates = pd.date_range("2025-06-02", periods=n, freq="B")
+    closes = np.linspace(500.0, 500.0 * end_mult, n)
+    if n >= 3:
+        closes[-2] = closes[-3] * (1.0 + penult_ret)
+        closes[-1] = closes[-2] * (1.0 + last_ret)
+    return pd.DataFrame(
+        {
+            "open": closes,
+            "high": closes * 1.003,
+            "low": closes * 0.997,
+            "close": closes,
+            "volume": np.full(n, 8_000_000.0),
+        },
+        index=dates,
+    )
+
+
+def _vix_series_for_dates(df: pd.DataFrame, level: float) -> pd.Series:
+    days = [d.strftime("%Y-%m-%d") for d in df.index]
+    return pd.Series({d: level for d in days})
+
+
+def test_classify_regime_buckets():
+    assert hve.classify_regime(12) == "LOW"
+    assert hve.classify_regime(18) == "MID"
+    assert hve.classify_regime(25) == "HIGH"
+
+
+def test_triple_kill_forces_no_trade_and_zero_size():
+    sizing = hve.apply_triple_kill_sizing(3, base_size=0.5)
+    assert sizing["triple_kill"] is True
+    assert sizing["no_trade"] is True
+    assert sizing["recommended_size"] == 0.0
+
+
+def test_two_kills_still_allows_floor_not_triple_kill():
+    sizing = hve.apply_triple_kill_sizing(2, base_size=0.5)
+    assert sizing["triple_kill"] is False
+    assert sizing["no_trade"] is False
+    assert sizing["recommended_size"] == pytest.approx(0.5 / 3.0, rel=1e-4)
+
+
+def test_capitulation_snapback_long_fires_on_high_vix_downtrend():
+    bars = _synthetic_bars(last_ret=-0.02, penult_ret=-0.01)
+    vix = _vix_series_for_dates(bars, 25.0)
+    feats = hve.compute_point_in_time_features(bars, vix)
+    assert feats["regime"] == "HIGH"
+    assert feats["sma20"] < feats["sma50"]
+    assert feats["ret5"] < 0
+    assert feats["ret1"] < 0
+
+    out = hve.evaluate_symbol_signals("SPY", feats)
+    types = {s["signal_type"] for s in out["signals"]}
+    assert "CAPITULATION_SNAPBACK_LONG" in types
+    cap = next(s for s in out["signals"] if s["signal_type"] == "CAPITULATION_SNAPBACK_LONG")
+    assert cap["action"] == "LONG"
+    assert cap["empirical_card_1d"]["candidate"] == hve.CAPITULATION_CANDIDATE
+
+
+def test_high_vix_mean_reversion_1d_fades_large_move():
+    bars = _synthetic_bars(last_ret=0.012, penult_ret=-0.001)
+    vix = _vix_series_for_dates(bars, 24.0)
+    feats = hve.compute_point_in_time_features(bars, vix)
+    assert abs(feats["ret1"]) >= 0.01
+
+    out = hve.evaluate_symbol_signals("QQQ", feats)
+    mr = next(s for s in out["signals"] if s["signal_type"] == "HIGH_VIX_MEAN_REVERSION_1D")
+    assert mr["action"] == "SHORT"
+    assert mr["empirical_card_1d"]["p_hac"] == pytest.approx(0.014778418166112514, rel=1e-6)
+
+
+def test_mid_vix_abstains_from_high_vix_signals():
+    bars = _synthetic_bars()
+    vix = _vix_series_for_dates(bars, 18.0)
+    feats = hve.compute_point_in_time_features(bars, vix)
+    assert feats["regime"] == "MID"
+    out = hve.evaluate_symbol_signals("SPY", feats)
+    assert out["signals"] == []
+    assert "HIGH" in (out["abstain_reason"] or "")
+
+
+def test_low_vix_abstains():
+    bars = _synthetic_bars()
+    vix = _vix_series_for_dates(bars, 12.0)
+    feats = hve.compute_point_in_time_features(bars, vix)
+    assert feats["regime"] == "LOW"
+    out = hve.evaluate_symbol_signals("IWM", feats)
+    assert out["signals"] == []
+
+
+def test_crash_short_veto_blocks_short_in_downtrend_panic():
+    bars = _synthetic_bars()
+    vix = _vix_series_for_dates(bars, 20.0)
+    feats = hve.compute_point_in_time_features(bars, vix)
+    veto = hve.crash_short_veto(feats, "SHORT")
+    assert veto is not None
+    assert veto["veto_type"] == "CRASH_SHORT_VETO"
+    assert veto["veto"] is True
+    assert veto["round3_high_1d_stress_exp_pct"] == pytest.approx(-1.170133537935279, rel=1e-4)
+
+
+def test_round3_card_has_validated_lead_tier():
+    card = hve.round3_empirical_card(hve.CAPITULATION_CANDIDATE, "HIGH", "1d")
+    assert card is not None
+    assert card["evidence_tier"] == "VALIDATED_LEAD_OOS_PENDING"
+    assert card["stress_exp_pct"] == pytest.approx(1.006133537935279, rel=1e-6)
+
+
+def test_vet_proposed_trade_triple_kill_overrides_short_veto_path():
+    bars = _synthetic_bars()
+    vix = _vix_series_for_dates(bars, 20.0)
+    data = {"SPY": bars}
+    result = hve.vet_proposed_trade(
+        "SPY",
+        "LONG",
+        kill_count=3,
+        data_override=data,
+        vix_override=vix,
+    )
+    assert result["approved"] is False
+    assert result["sizing"]["recommended_size"] == 0.0
+    assert result["sizing"]["no_trade"] is True
+
+
+def test_regime_edge_http_200(monkeypatch):
+    from backend.app.api.v1 import oracle as oracle_mod
+
+    def _fake_edge(**_kwargs):
+        return {"evaluated_at_utc": "2025-01-01T00:00:00+00:00", "per_symbol": []}
+
+    monkeypatch.setattr(hve, "evaluate_regime_edge", _fake_edge)
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+    resp = client.get("/api/v1/oracle/regime-edge?symbols=SPY")
+    assert resp.status_code == 200
+    assert "per_symbol" in resp.json()
+
+
+def test_regime_check_http_200(monkeypatch):
+    from backend.app.api.v1 import oracle as oracle_mod
+
+    def _fake_vet(**_kwargs):
+        return {
+            "symbol": "SPY",
+            "approved": True,
+            "sizing": {"no_trade": False, "recommended_size": 0.5},
+        }
+
+    monkeypatch.setattr(hve, "vet_proposed_trade", _fake_vet)
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+    resp = client.post(
+        "/api/v1/oracle/regime-check",
+        json={"symbol": "SPY", "proposed_action": "LONG", "kill_count": 0},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["approved"] is True
