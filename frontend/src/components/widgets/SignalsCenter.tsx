@@ -4,6 +4,7 @@ import { Badge } from '../ui/Badge';
 import { signalsApi, dpApi } from '../../lib/api';
 import { DPPredictionBadge } from './DPPredictionBadge';
 import { SignalSlug, type SignalData } from '../ui/SignalSlug';
+import { CompactRegimeStatusBanner } from '../signals/CompactRegimeStatusBanner';
 
 interface SignalResponse {
   signals: SignalData[];
@@ -124,6 +125,7 @@ export function SignalsCenter() {
 
   return (
     <Card>
+      <CompactRegimeStatusBanner />
       <div className="card-header">
         <h2 className="card-title flex items-center gap-2">
           <span className="live-indicator !w-2 !h-2 !mr-0"></span>LIVE TRADING SIGNALS
