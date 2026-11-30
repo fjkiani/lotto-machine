@@ -140,6 +140,58 @@ def test_compute_point_in_time_spy_beta60_as_of_day_no_future_leakage():
     assert beta_full != pytest.approx(beta_cut, rel=1e-4)
 
 
+def test_untouched12_data_override_without_spy_never_calls_network(monkeypatch):
+    from backend.app.signals import credit_cascade_monitor as ccm
+
+    bars = _synthetic_bars(n=80)
+    vix = _vix_series_for_dates(bars, 25.0)
+    syms = list(hve.ROUND7_UNTOUCHED_12_SYMBOLS)
+    data = {sym: bars.copy() for sym in syms}
+
+    def _forbidden(sym, period="6mo"):
+        raise AssertionError("network forbidden")
+
+    monkeypatch.setattr(hve, "_fetch_yfinance_history", _forbidden)
+    monkeypatch.setattr(
+        ccm,
+        "compute_credit_cascade_telemetry",
+        lambda **kwargs: {"gating_status": "TEST_STUB"},
+    )
+
+    out = hve.compute_live_regime_edge(
+        symbols=syms,
+        data_override=data,
+        vix_override=vix,
+    )
+    assert len(out["per_symbol"]) == 12
+    assert all(r.get("spy_beta_60d") is None for r in out["per_symbol"])
+
+
+def test_core8_live_fetches_spy_only_once(monkeypatch):
+    from backend.app.signals import credit_cascade_monitor as ccm
+
+    bars = _synthetic_bars(n=80)
+    vix = _vix_series_for_dates(bars, 25.0)
+    spy_fetch_calls: list[str] = []
+
+    def _fake_fetch(sym, period="6mo"):
+        if sym == "SPY":
+            spy_fetch_calls.append(sym)
+        return bars.copy()
+
+    monkeypatch.setattr(hve, "_fetch_yfinance_history", _fake_fetch)
+    monkeypatch.setattr(hve, "_vix_series_from_fetch", lambda: vix)
+    monkeypatch.setattr(hve, "_vix3m_series_from_fetch", lambda: None)
+    monkeypatch.setattr(
+        ccm,
+        "compute_credit_cascade_telemetry",
+        lambda **kwargs: {"gating_status": "TEST_STUB"},
+    )
+
+    hve.compute_live_regime_edge(symbols=list(hve.DEFAULT_SYMBOLS))
+    assert spy_fetch_calls.count("SPY") == 1
+
+
 def test_evaluate_regime_edge_attaches_beta_with_data_override(monkeypatch):
     from backend.app.signals import credit_cascade_monitor as ccm
 

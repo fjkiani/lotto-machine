@@ -1158,12 +1158,14 @@ def _universe_label_for_symbols(syms: List[str]) -> str:
 
 
 def _spy_closes_for_beta60(
+    ohlcv_by_sym: Dict[str, pd.DataFrame],
     data_override: Optional[Dict[str, pd.DataFrame]],
-    universe_label: str,
 ) -> Optional[pd.Series]:
-    if data_override and "SPY" in data_override:
-        return _closes_by_trading_day(data_override["SPY"])
-    if data_override is not None and universe_label != "untouched12":
+    if "SPY" in ohlcv_by_sym:
+        return _closes_by_trading_day(ohlcv_by_sym["SPY"])
+    if data_override is not None:
+        if "SPY" in data_override:
+            return _closes_by_trading_day(data_override["SPY"])
         return None
     try:
         return _closes_by_trading_day(_fetch_yfinance_history("SPY"))
@@ -1250,7 +1252,7 @@ def evaluate_regime_edge(
 
     r4 = _load_round4_summary()
     universe_label = _universe_label_for_symbols(syms)
-    spy_closes = _spy_closes_for_beta60(data_override, universe_label)
+    spy_closes = _spy_closes_for_beta60(ohlcv_by_sym, data_override)
     _attach_spy_beta_hedge_fields(per_symbol, ohlcv_by_sym, spy_closes)
     payload = {
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
