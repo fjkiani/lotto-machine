@@ -137,7 +137,10 @@ class RiskManager:
         nested = regime_context.get("credit_rate_telemetry")
         if isinstance(nested, dict):
             return nested
-        if "c059_macro_gate_pass" in regime_context:
+        if any(
+            k in regime_context
+            for k in ("c059_macro_gate_pass", "c059_credit20_pass", "c059_rate20_pass")
+        ):
             return regime_context
         return None
 

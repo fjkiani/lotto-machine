@@ -186,6 +186,28 @@ def test_c059_pass_allows_equity_long():
     assert can_open is True
 
 
+def test_c059_flat_partial_credit20_false_still_fails_closed():
+    limits = RiskLimits(enforce_c059_macro_gate=True)
+    rm = RiskManager(limits=limits, initial_capital=100_000.0)
+    flat_ctx = {"c059_credit20_pass": False}
+
+    can_open, reason = rm.can_open_position(
+        "SPY", 0.02, direction="LONG", regime_context=flat_ctx
+    )
+    assert can_open is False
+    assert "C059_MACRO_CASCADE_VETO" in reason
+
+    out = rm.calculate_stop_and_size(
+        "QQQ",
+        400.0,
+        395.0,
+        regime_context={"c059_rate20_pass": False},
+        direction="BUY",
+    )
+    assert out["blocked"] is True
+    assert out["position_size_pct"] == 0.0
+
+
 def _group_for_symbol(rm: RiskManager, symbol: str) -> set:
     sym = symbol.upper()
     for group in rm.correlated_groups:
