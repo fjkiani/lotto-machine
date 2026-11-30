@@ -197,6 +197,65 @@ def test_h1_h3_and_vet_unchanged_by_credit_telemetry(monkeypatch):
     assert vet_base["sizing"] == vet_after["sizing"]
 
 
+def test_vet_c059_enforced_blocks_long_under_credit_stress():
+    bars = _synthetic_bars()
+    vix = _vix_series_for_dates(bars, 28.0)
+    data = {"SPY": bars}
+    credit_fail = {
+        "c059_credit20_pass": False,
+        "c059_rate20_pass": False,
+        "c059_macro_gate_pass": False,
+        "gating_status": GATING_STATUS_ROUND6_SEALED,
+    }
+
+    relaxed = hve.vet_proposed_trade(
+        "SPY",
+        "LONG",
+        kill_count=0,
+        data_override=data,
+        vix_override=vix,
+        credit_telemetry=credit_fail,
+        enforce_c059_gate=False,
+    )
+    blocked = hve.vet_proposed_trade(
+        "SPY",
+        "LONG",
+        kill_count=0,
+        data_override=data,
+        vix_override=vix,
+        credit_telemetry=credit_fail,
+        enforce_c059_gate=True,
+    )
+
+    assert relaxed.get("c059_macro_gate", {}).get("enforced") is False
+    assert blocked.get("c059_macro_gate", {}).get("enforced") is True
+    assert blocked["approved"] is False
+    assert blocked["sizing"]["recommended_size"] == 0.0
+    assert blocked.get("veto_reason") == hve.C059_MACRO_CASCADE_VETO_TYPE
+
+
+def test_vet_c059_enforced_allows_tlt_defensive_long():
+    bars = _synthetic_bars()
+    vix = _vix_series_for_dates(bars, 28.0)
+    data = {"TLT": bars, "SPY": bars}
+    credit_fail = {
+        "c059_credit20_pass": False,
+        "c059_rate20_pass": False,
+        "c059_macro_gate_pass": False,
+    }
+
+    result = hve.vet_proposed_trade(
+        "TLT",
+        "LONG",
+        kill_count=0,
+        data_override=data,
+        vix_override=vix,
+        credit_telemetry=credit_fail,
+        enforce_c059_gate=True,
+    )
+    assert result.get("veto_reason") != hve.C059_MACRO_CASCADE_VETO_TYPE
+
+
 def test_c059_twenty_session_returns_and_boundary_pass():
     n = 25
     hyg = _credit_price_series("2022-01-03", n, 80.0, 0.0)

@@ -12,6 +12,7 @@
 
 import { useIntradaySnapshot } from '../hooks/useIntradaySnapshot';
 import { ThesisStatus, CircuitBreakerBanner, ActiveSignals } from '../components/intraday';
+import { CompactRegimeStatusBanner } from '../components/signals/CompactRegimeStatusBanner';
 
 export function LiveSession() {
   const { snapshot, loading, error } = useIntradaySnapshot();
@@ -23,6 +24,7 @@ export function LiveSession() {
       margin: '0 auto',
       minHeight: 'calc(100vh - 60px)',
     }}>
+      <CompactRegimeStatusBanner className="brief-regime-spine" />
       {/* Circuit Breaker — sticky top, above everything */}
       {snapshot?.circuit_breaker_active && (
         <CircuitBreakerBanner

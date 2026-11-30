@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { GammaTracker } from '../components/widgets/GammaTracker';
 import { useIntradaySnapshot } from '../hooks/useIntradaySnapshot';
+import { CompactRegimeStatusBanner } from '../components/signals/CompactRegimeStatusBanner';
 
 const SYMBOLS = ['SPY', 'QQQ', 'IWM'] as const;
 
@@ -16,6 +17,7 @@ export function Gamma() {
 
   return (
     <main style={{ padding: '1.5rem', maxWidth: '1400px', margin: '0 auto' }}>
+      <CompactRegimeStatusBanner className="brief-regime-spine" />
       {!thesisValid && (
         <div style={{
           width: '100%', padding: '0.75rem 1.25rem', marginBottom: '1rem',

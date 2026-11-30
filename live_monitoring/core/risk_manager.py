@@ -12,8 +12,10 @@ Author: Alpha's AI Hedge Fund
 Date: 2025-01-XX
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import List, Dict, Set, Optional
+from typing import Any, Dict, List, Optional, Set
 from datetime import datetime
 import json
 import logging
@@ -25,6 +27,10 @@ logger = logging.getLogger(__name__)
 
 CIRCUIT_BREAKER_STATE_FILE = "/tmp/risk_manager_circuit_breaker.json"
 REGIME_VETO_TYPES = frozenset({"CRASH_SHORT_VETO", "H2_SHORT_RIP_KILLED_ROUND4"})
+DEFENSIVE_DURATION_SYMBOLS = frozenset({"TLT", "IEF", "SHY", "BIL"})
+C059_MACRO_CASCADE_VETO_REASON = (
+    "C059_MACRO_CASCADE_VETO: HYG/IEF 20d < -2.0% or IEF 20d < -3.0%"
+)
 
 
 @dataclass
@@ -50,6 +56,7 @@ class RiskLimits:
     stop_loss_buffer_atr_mult: float = 1.5  # Stop = DP edge + 1.5 * ATR
     min_stop_distance_pct: float = 0.005  # Minimum 0.5% from entry
     apply_inverse_vix_scale: bool = False  # Legacy callers off; enable per signal or limits
+    enforce_c059_macro_gate: bool = True  # Round-6 C059 historical risk control (UNPROVEN edge)
 
 
 class RiskManager:
@@ -64,13 +71,22 @@ class RiskManager:
         self.daily_pnl_pct: float = 0.0
         self.circuit_breaker_triggered: bool = False
         
-        # Round-5 ETF clusters (equity beta, semis/tech, defensive, rates, energy/hard assets)
+        # ALL_16 (Round 5) + UNTOUCHED_12 (Round 7) — 28-ETF correlation clusters
         self.correlated_groups = [
-            {'SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLY', 'XLI', 'XLF', 'EEM'},
-            {'SMH', 'XLK', 'QQQ', 'AAPL', 'MSFT', 'GOOGL', 'GOOG', 'META', 'AMZN', 'NVDA', 'AMD', 'AVGO', 'TSM'},
+            {
+                'SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLY', 'XLI', 'XLF', 'SMH', 'IGV',
+                'KBE', 'XHB', 'XME',
+            },
+            {
+                'SMH', 'XLK', 'QQQ', 'IGV', 'AAPL', 'MSFT', 'GOOGL', 'GOOG', 'META',
+                'AMZN', 'NVDA', 'AMD', 'AVGO', 'TSM',
+            },
             {'XLV', 'XLP', 'XLU'},
-            {'TLT', 'IEF', 'SHY'},
-            {'XLE', 'GLD'},
+            {'TLT', 'IEF', 'SHY', 'BIL'},
+            {'XLE', 'GLD', 'GDX', 'SLV'},
+            {'XBI', 'IBB'},
+            {'EEM', 'EFA', 'EWJ', 'EWZ'},
+            {'VNQ'},
         ]
         
         logger.info("🛡️  Risk Manager initialized")
@@ -100,6 +116,58 @@ class RiskManager:
         account_value = self.initial_capital + (self.daily_pnl_pct * self.initial_capital)
         
         return max(account_value, 0.0)  # Can't go negative
+
+    @staticmethod
+    def _normalize_trade_direction(direction: Optional[str], signal: Any = None) -> str:
+        if direction:
+            return str(direction).strip().upper()
+        if signal is not None:
+            for attr in ("action", "direction", "side"):
+                val = getattr(signal, attr, None)
+                if val:
+                    return str(val).strip().upper()
+        return ""
+
+    @staticmethod
+    def _credit_telemetry_from_context(
+        regime_context: Optional[Dict[str, Any]],
+    ) -> Optional[Dict[str, Any]]:
+        if not regime_context:
+            return None
+        nested = regime_context.get("credit_rate_telemetry")
+        if isinstance(nested, dict):
+            return nested
+        if any(
+            k in regime_context
+            for k in ("c059_macro_gate_pass", "c059_credit20_pass", "c059_rate20_pass")
+        ):
+            return regime_context
+        return None
+
+    def _is_c059_cascade_blocked(
+        self,
+        direction: str,
+        regime_context: Optional[Dict[str, Any]],
+        symbol: Optional[str] = None,
+    ) -> Optional[str]:
+        action = self._normalize_trade_direction(direction)
+        if action not in ("LONG", "BUY"):
+            return None
+        sym = (symbol or "").upper()
+        if sym in DEFENSIVE_DURATION_SYMBOLS:
+            return None
+        if not self.limits.enforce_c059_macro_gate:
+            return None
+        telemetry = self._credit_telemetry_from_context(regime_context)
+        if not telemetry:
+            return None
+        if telemetry.get("c059_macro_gate_pass") is False:
+            return C059_MACRO_CASCADE_VETO_REASON
+        if telemetry.get("c059_credit20_pass") is False:
+            return C059_MACRO_CASCADE_VETO_REASON
+        if telemetry.get("c059_rate20_pass") is False:
+            return C059_MACRO_CASCADE_VETO_REASON
+        return None
 
     @staticmethod
     def _regime_veto_active(signal) -> bool:
@@ -262,7 +330,12 @@ class RiskManager:
         return position_pct, position_value
     
     def can_open_position(
-        self, symbol: str, position_size_pct: float, signal=None
+        self,
+        symbol: str,
+        position_size_pct: float,
+        signal=None,
+        regime_context: Optional[Dict[str, Any]] = None,
+        direction: Optional[str] = None,
     ) -> tuple[bool, str]:
         """
         Check if we can open a new position
@@ -270,6 +343,11 @@ class RiskManager:
         Returns:
             (can_open: bool, reason: str)
         """
+        trade_dir = self._normalize_trade_direction(direction, signal)
+        c059_block = self._is_c059_cascade_blocked(trade_dir, regime_context, symbol)
+        if c059_block:
+            return False, c059_block
+
         if self._regime_veto_active(signal):
             veto = getattr(signal, "regime_veto", None)
             label = veto if isinstance(veto, str) else (veto or {}).get("veto_type", "REGIME_VETO")
@@ -318,6 +396,50 @@ class RiskManager:
             return False, f"Sector exposure {sector_exposure:.2%} exceeds limit {self.limits.max_sector_exposure_pct:.2%}"
         
         return True, "OK"
+
+    def calculate_stop_and_size(
+        self,
+        symbol: str,
+        entry_price: float,
+        dp_battlefield_level: float,
+        signal=None,
+        regime_context: Optional[Dict[str, Any]] = None,
+        direction: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Stop + size with optional C059 macro cascade gate (historical UNPROVEN risk control)."""
+        trade_dir = self._normalize_trade_direction(direction, signal)
+        c059_block = self._is_c059_cascade_blocked(trade_dir, regime_context, symbol)
+        if c059_block:
+            return {
+                "stop_loss": None,
+                "position_size_pct": 0.0,
+                "contracts": 0,
+                "blocked": True,
+                "block_reason": c059_block,
+            }
+
+        stop_loss = self.calculate_stop_loss(
+            entry_price, dp_battlefield_level, symbol
+        )
+        position_size_pct = 0.0
+        contracts = 0
+        if signal is not None:
+            position_size_pct, position_value = self.calculate_position_size(signal)
+            if hasattr(signal, "strike") and hasattr(signal, "option_type"):
+                premium = float(getattr(signal, "entry_price", 0.0) or 0.0)
+                mult = int(getattr(signal, "contract_multiplier", 100) or 100)
+                if premium > 0 and mult > 0:
+                    contracts = int(position_value / (premium * mult))
+        else:
+            position_size_pct = self.limits.max_position_size_pct
+
+        return {
+            "stop_loss": stop_loss,
+            "position_size_pct": position_size_pct,
+            "contracts": contracts,
+            "blocked": False,
+            "block_reason": None,
+        }
     
     def calculate_stop_loss(self, entry_price: float, dp_battlefield_level: float, 
                            symbol: str, lookback_days: int = 14) -> float:
