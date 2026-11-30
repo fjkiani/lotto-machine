@@ -345,12 +345,10 @@ function Round6WalkForwardCallout({ audit }: { audit: Round6WalkforwardAudit | u
   const r6h3 = audit.key_portfolio_comparisons?.R6_H3_PostPanic;
   const r6h2 = audit.key_portfolio_comparisons?.R6_H2_PostPanic_Intraday_OpenToClose;
   const unguarded = audit.key_portfolio_comparisons?.R5_UNGUARDED;
-  const holm = Math.max(
-    ...(audit.confirmatory_scores ?? [])
-      .map((r) => r.p_holm)
-      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v)),
-    0.2059,
-  );
+  const holmVals = (audit.confirmatory_scores ?? [])
+    .map((r) => r.p_holm)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const holm = holmVals.length ? Math.min(...holmVals) : 0.2059;
 
   return (
     <div className="mt-3 rounded-xl border border-sky-500/25 bg-sky-500/5 p-3 space-y-2">
@@ -359,13 +357,13 @@ function Round6WalkForwardCallout({ audit }: { audit: Round6WalkforwardAudit | u
           Round-6 walk-forward · C059 risk control (2017–2026 ALL_16 BIL 1×)
         </span>
         <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded border border-amber-500/50 text-amber-300 bg-amber-500/10">
-          UNPROVEN EDGE (Holm p={holm.toFixed(3)})
+          UNPROVEN EDGE (min Holm p={holm.toFixed(3)})
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-mono text-text-primary">
         {r6h3 && (
           <div className="rounded border border-border-subtle bg-bg-primary/30 p-2">
-            <div className="text-text-muted uppercase text-[9px]">R6_H3 (C059 overnight)</div>
+            <div className="text-text-muted uppercase text-[9px]">R6_H3 (C059 first-up MOO)</div>
             <div className="mt-1">
               MaxDD {formatPctPoints(r6h3.max_dd_pct ?? NaN)} · Sharpe{' '}
               {r6h3.sharpe != null ? r6h3.sharpe.toFixed(2) : '—'}

@@ -550,7 +550,28 @@
     "source_base_commit": "28812f8d0d3fdcf08aca67596ffcf55b239f06f3",
     "tie_break": "objective within 1e-12: permissive credit then rate floor; gap off,-2,-1; overnight before first_up; candidate ID"
   },
-  "decomposition_evaluation": null,
+  "decomposition_evaluation": [
+    {
+      "universe": "OLD_8",
+      "intraday_gross_pct": 0.23033422417746016,
+      "overnight_gross_pct": 0.0766056055056904,
+      "open_open_gross_pct": 0.29973905189671685
+    },
+    {
+      "universe": "NEW_8",
+      "intraday_gross_pct": 0.169925314965787,
+      "overnight_gross_pct": 0.01699562578063029,
+      "open_open_gross_pct": 0.18013653131370866
+    },
+    {
+      "universe": "ALL_16",
+      "n_signals": 1957,
+      "n_entry_days": 357,
+      "intraday_gross_pct": 0.2034789605013459,
+      "overnight_gross_pct": 0.050105512321836417,
+      "open_open_gross_pct": 0.24656879491806732
+    }
+  ],
   "execution_environment": {
     "packages": {
       "numpy": "2.4.6",
@@ -644,9 +665,12 @@
   },
   "headline": "All three confirmatory hypotheses remain UNPROVEN.",
   "independent_audit": {
+    "verified_at_utc": "2026-11-30T03:29:30.695785+00:00",
+    "implementation_pass": true,
     "books_reconciled": 76,
-    "max_daily_equity_error_dollars": 7.30506144464016e-09,
-    "implementation_pass": true
+    "additional_overnight_discovery_validation": true,
+    "max_daily_equity_error_dollars": 2.0372681319713593e-10,
+    "freeze_sha256": "6d8421b1ef678595946f637a638346dfcfbe0ab6ac3a7318c688c6ff68f6d094"
   },
   "portfolio_scores": [
     {
@@ -4007,11 +4031,20 @@
     "primary_entry_fills.csv": 9752,
     "primary_trade_ledger.csv": 9752
   },
-  "test_results": null,
+  "test_results": {
+    "tests": 20,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0,
+    "returncode": 0
+  },
   "overall_verdict": "UNPROVEN_RISK_CONTROL_IMPROVEMENT",
   "intraday_vs_overnight_evaluation": {
     "universe": "ALL_16",
-    "intraday_gross_pct": 0.2035,
-    "overnight_gross_pct": 0.0501
+    "n_signals": 1957,
+    "n_entry_days": 357,
+    "intraday_gross_pct": 0.2034789605013459,
+    "overnight_gross_pct": 0.050105512321836417,
+    "open_open_gross_pct": 0.24656879491806732
   }
 }

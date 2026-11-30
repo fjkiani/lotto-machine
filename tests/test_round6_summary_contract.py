@@ -37,6 +37,28 @@ def test_round6_confirmatory_all_unproven():
     assert all(r.get("verdict") == "UNPROVEN" for r in data["confirmatory_scores"])
 
 
+def test_round6_summary_ground_truth_audit_blocks():
+    data = _load_round6()
+    indep = data.get("independent_audit") or {}
+    assert indep.get("books_reconciled") == 76
+    assert indep["max_daily_equity_error_dollars"] == pytest.approx(
+        2.0372681319713593e-10,
+        rel=1e-6,
+    )
+    tests = data.get("test_results") or {}
+    assert tests.get("tests") == 20
+    assert tests.get("returncode") == 0
+
+    decomp = data.get("decomposition_evaluation") or []
+    assert len(decomp) == 3
+    all16 = next(r for r in decomp if r.get("universe") == "ALL_16")
+    assert all16.get("n_signals") == 1957
+    assert all16.get("intraday_gross_pct") == pytest.approx(
+        0.2034789605013459,
+        rel=1e-9,
+    )
+
+
 def test_build_round6_walkforward_audit_numbers():
     audit = hve.build_round6_walkforward_audit()
     assert audit.get("schema") == "round6_complete/v1"
@@ -61,10 +83,15 @@ def test_build_round6_walkforward_audit_numbers():
 
     indep = audit.get("independent_audit") or {}
     assert indep.get("books_reconciled") == 76
+    assert indep["max_daily_equity_error_dollars"] == pytest.approx(
+        2.0372681319713593e-10,
+        rel=1e-6,
+    )
+    assert (audit.get("test_results") or {}).get("tests") == 20
 
     intraday = audit.get("intraday_vs_overnight_evaluation") or {}
-    assert intraday.get("intraday_gross_pct") == pytest.approx(0.2035, rel=1e-4)
-    assert intraday.get("overnight_gross_pct") == pytest.approx(0.0501, rel=1e-4)
+    assert intraday.get("intraday_gross_pct") == pytest.approx(0.2034789605013459, rel=1e-9)
+    assert intraday.get("overnight_gross_pct") == pytest.approx(0.050105512321836417, rel=1e-9)
 
     disclaimer = audit.get("evidence_disclaimer") or ""
     assert "UNPROVEN" in disclaimer

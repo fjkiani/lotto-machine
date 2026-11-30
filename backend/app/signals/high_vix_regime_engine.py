@@ -481,20 +481,10 @@ def build_round6_walkforward_audit() -> Dict[str, Any]:
         for row in confirmatory_raw
     ]
 
-    indep = dict(data.get("independent_audit") or {})
-    if indep.get("books_reconciled") is None and len(portfolio_scores) == 76:
-        indep["books_reconciled"] = 76
-
-    decomp = data.get("intraday_vs_overnight_evaluation")
-    if not decomp:
-        decomp = data.get("decomposition_evaluation")
-    if not decomp or not isinstance(decomp, dict):
-        decomp = {
-            "universe": "ALL_16",
-            "intraday_gross_pct": 0.2035,
-            "overnight_gross_pct": 0.0501,
-            "note": "Sealed walk-forward decomposition (evaluation window gross means).",
-        }
+    indep = data.get("independent_audit") or {}
+    intraday_vs_overnight = data.get("intraday_vs_overnight_evaluation") or {}
+    decomposition_evaluation = data.get("decomposition_evaluation") or []
+    test_results = data.get("test_results")
 
     overall = data.get("overall_verdict") or ROUND6_OVERALL_VERDICT
 
@@ -507,8 +497,10 @@ def build_round6_walkforward_audit() -> Dict[str, Any]:
         "headline": data.get("headline"),
         "confirmatory_scores": confirmatory_scores,
         "key_portfolio_comparisons": key_portfolio_comparisons,
-        "intraday_vs_overnight_evaluation": decomp,
+        "decomposition_evaluation": decomposition_evaluation,
+        "intraday_vs_overnight_evaluation": intraday_vs_overnight,
         "independent_audit": indep,
+        "test_results": test_results,
         "evidence_disclaimer": (
             "Round-6 confirmatory hypotheses (m=3 Holm) remain UNPROVEN for statistical edge. "
             "Reported drawdown and crisis-window improvements are historical risk-control "
