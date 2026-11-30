@@ -389,3 +389,15 @@ export const briefApi = {
 export const intradayApi = {
   snapshot: () => api.get('/intraday/snapshot'),
 };
+
+/** High-VIX regime edge + trade veto (Round 3 mechanical engine). */
+export const oracleApi = {
+  getRegimeEdge: (symbols = 'SPY,QQQ,IWM') =>
+    api.get(`/oracle/regime-edge?symbols=${encodeURIComponent(symbols)}`, 30_000),
+  postRegimeCheck: (body: {
+    symbol: string;
+    proposed_action: string;
+    kill_count: number;
+    include_gemini_decision?: boolean;
+  }) => api.post('/oracle/regime-check', body, 30_000),
+};

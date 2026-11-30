@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Bot, ChevronDown, ChevronRight, Zap } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { API_URL } from '../../lib/api';
+import { RegimeGateBadge, type RegimeGate } from '../signals/RegimeGateBadge';
 
 interface ZOStrategy {
   name: string;
@@ -31,6 +32,8 @@ export function KillChainOraclePanel({ snapshot, loading: parentLoading }: KillC
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [thinkOpen, setThinkOpen] = useState(false);
+  const [regimeGate, setRegimeGate] = useState<RegimeGate | null>(null);
+  const [vetoedOriginalAction, setVetoedOriginalAction] = useState<string | null>(null);
 
   useEffect(() => {
     if (parentLoading || !snapshot) return;
@@ -56,13 +59,15 @@ export function KillChainOraclePanel({ snapshot, loading: parentLoading }: KillC
         }
 
         const json = await res.json();
-        
+
         if (json.analysis) {
           try {
             // The python backend returns the json string inside json.analysis
             const parsed = JSON.parse(json.analysis) as ZOPayload;
             if (isMounted) {
               setData(parsed);
+              setRegimeGate(json.regime_gate ?? null);
+              setVetoedOriginalAction(json.vetoed_original_action ?? null);
               setError(null);
             }
           } catch (e) {
@@ -112,7 +117,8 @@ export function KillChainOraclePanel({ snapshot, loading: parentLoading }: KillC
           </div>
         ) : data ? (
           <div className="space-y-6">
-            
+            <RegimeGateBadge regimeGate={regimeGate} vetoedOriginalAction={vetoedOriginalAction} />
+
             {/* THE THINK BLOCK (Accordion) */}
             {data.think && (
               <div className="border border-white/5 rounded-lg bg-black/40 overflow-hidden">

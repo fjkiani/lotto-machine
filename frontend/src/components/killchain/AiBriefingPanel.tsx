@@ -4,6 +4,7 @@ import { X, Crosshair, ShieldAlert, MessageSquareCode, Zap } from 'lucide-react'
 import type { AiBriefingItem } from './types';
 import { useOracle } from '../../hooks/useOracle';
 import { API_URL } from '../../lib/api';
+import { RegimeGateBadge, type RegimeGate } from '../signals/RegimeGateBadge';
 
 interface Props {
   item: AiBriefingItem;
@@ -18,6 +19,8 @@ export const AiBriefingPanel: React.FC<Props> = ({ item, onClose }) => {
   const [analysis, setAnalysis]     = useState<string | null>(null);
   const [loading, setLoading]       = useState(true);
   const [oracleMode, setOracleMode] = useState<OracleMode>('unified');
+  const [regimeGate, setRegimeGate] = useState<RegimeGate | null>(null);
+  const [vetoedOriginalAction, setVetoedOriginalAction] = useState<string | null>(null);
 
   const oracle = useOracle();
 
@@ -26,6 +29,8 @@ export const AiBriefingPanel: React.FC<Props> = ({ item, onClose }) => {
 
     setLoading(true);
     setAnalysis(null);
+    setRegimeGate(null);
+    setVetoedOriginalAction(null);
 
     const run = async () => {
       // PATH 1: Unified oracle sections (primary)
@@ -60,6 +65,8 @@ export const AiBriefingPanel: React.FC<Props> = ({ item, onClose }) => {
           const json = await res.json();
           if (json.analysis) {
             setAnalysis(json.analysis);
+            setRegimeGate(json.regime_gate ?? null);
+            setVetoedOriginalAction(json.vetoed_original_action ?? null);
             setOracleMode(json.error ? 'error' : 'kc-snapshot');
             setLoading(false);
             return;
@@ -166,6 +173,8 @@ export const AiBriefingPanel: React.FC<Props> = ({ item, onClose }) => {
                 </div>
               </div>
             </section>
+
+            <RegimeGateBadge regimeGate={regimeGate} vetoedOriginalAction={vetoedOriginalAction} />
 
             {/* Oracle text */}
             <section className="space-y-4">

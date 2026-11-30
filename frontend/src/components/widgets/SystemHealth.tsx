@@ -40,6 +40,8 @@ interface WinRatesData {
     bounces: number;
     breaks: number;
     source: string;
+    edge_evidence_tier?: string;
+    round3_note?: string;
   } | null;
   has_data: boolean;
 }
@@ -176,18 +178,36 @@ export function SystemHealth() {
 
       {/* DP Learning Stats (from /health/win-rates) */}
       {winRates?.dp_learning_stats && (
-        <div className="mb-4 p-3 rounded-lg border border-accent-green/30 bg-accent-green/5">
-          <div className="flex items-center justify-between">
+        <div
+          className={`mb-4 p-3 rounded-lg border ${
+            winRates.dp_learning_stats.edge_evidence_tier === 'UNPROVEN_BOUNCE_ARTIFACT'
+              ? 'border-amber-500/30 bg-amber-500/5'
+              : 'border-accent-green/30 bg-accent-green/5'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-lg">🔒</span>
               <span className="text-sm font-semibold text-text-primary">Dark Pool Intelligence</span>
             </div>
-            <span className="text-lg font-bold text-accent-green">
-              {winRates.dp_learning_stats.win_rate}% WR
+            <span
+              className={`text-lg font-bold ${
+                winRates.dp_learning_stats.edge_evidence_tier === 'UNPROVEN_BOUNCE_ARTIFACT'
+                  ? 'text-amber-400'
+                  : 'text-accent-green'
+              }`}
+            >
+              {winRates.dp_learning_stats.win_rate}% bounce label
             </span>
           </div>
+          {winRates.dp_learning_stats.edge_evidence_tier && (
+            <div className="text-[10px] font-mono text-amber-400/90 mt-1">
+              {winRates.dp_learning_stats.edge_evidence_tier}
+              {winRates.dp_learning_stats.round3_note ? ` — ${winRates.dp_learning_stats.round3_note}` : ''}
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2 mt-2 text-xs text-text-secondary">
-            <div>{winRates.dp_learning_stats.total_trades} trades</div>
+            <div>{winRates.dp_learning_stats.total_trades} interactions</div>
             <div className="text-accent-green">{winRates.dp_learning_stats.bounces} bounces</div>
             <div className="text-accent-red">{winRates.dp_learning_stats.breaks} breaks</div>
           </div>
