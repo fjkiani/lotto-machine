@@ -28,6 +28,7 @@ import { DataWarnings } from '../components/brief/DataWarnings';
 import { IndexStrip } from '../components/brief/IndexStrip';
 import { GateHealthBar } from '../components/brief/GateHealthBar';
 import { MasterBriefPanels } from '../components/brief/MasterBriefPanels';
+import { CompactRegimeStatusBanner } from '../components/signals/CompactRegimeStatusBanner';
 import { API_URL, API_BASE } from '../lib/api';
 
 // ── Interfaces ────────────────────────────────────────────
@@ -278,6 +279,8 @@ export function TodaysBrief() {
 
   return (
     <div className="brief-container">
+      <CompactRegimeStatusBanner className="brief-regime-spine" />
+
       {/* Market open redirect */}
       {marketOpen && (
         <div className="market-open-banner" onClick={() => navigate('/live')}>

@@ -18,6 +18,7 @@ import { SignalFeedGrid } from './panels/SignalFeedGrid';
 import { AiBriefingPanel } from './panels/AiBriefingPanel';
 import type { BriefableItem } from './panels/AiBriefingPanel';
 import type { UnifiedSignal } from './panels/SignalFeedGrid';
+import { CompactRegimeStatusBanner } from '../signals/CompactRegimeStatusBanner';
 
 export function AgentXDashboard() {
     const { report, loading, error, lastRefresh, refresh } = useAgentXReport();
@@ -60,6 +61,8 @@ export function AgentXDashboard() {
 
     return (
         <div className="agentx-layout">
+            <CompactRegimeStatusBanner />
+
             {/* Thesis invalid */}
             {!thesisValid && (
                 <div className="agentx-thesis-warning">
