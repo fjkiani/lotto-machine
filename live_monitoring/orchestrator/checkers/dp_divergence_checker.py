@@ -1,13 +1,16 @@
 """
-DP Divergence Checker - Exploits the PROVEN 89.8% win rate on DP levels.
+DP Divergence Checker — DP level confluence + options divergence (contrarian).
 
-This checker implements TWO exploitation modes:
-1. DP CONFLUENCE (SPY/QQQ): Trade WITH DP levels - 89.8% WR proven
-2. OPTIONS DIVERGENCE (Individual stocks): Trade AGAINST confluence - contrarian edge
+Legacy marketing claimed 89.8% bounce WR; production tier is UNPROVEN_BOUNCE_ARTIFACT
+until Round-3-style OOS confirms.
+
+Modes:
+1. DP CONFLUENCE (SPY/QQQ): trade with nearby DP levels
+2. OPTIONS DIVERGENCE (single names): trade against options/DP disagreement
 
 Author: Zo (Alpha's AI)
 Date: 2025-12-25
-Status: PRODUCTION - Edge mathematically proven
+Status: PRODUCTION — edge evidence tier UNPROVEN_BOUNCE_ARTIFACT
 
 Architecture:
   dp_signal_models.py  → DPDivergenceSignal dataclass + config constants
@@ -36,7 +39,7 @@ except ImportError:
 from typing import List, Dict, Optional
 
 from .base_checker import BaseChecker, CheckerAlert
-from .dp_signal_models import DPDivergenceSignal, DP_SIGNAL_CONFIG
+from .dp_signal_models import DPDivergenceSignal, DP_SIGNAL_CONFIG, DP_EDGE_EVIDENCE_TIER
 from .dp_signal_analyzer import (
     calculate_dp_bias,
     generate_confluence_signal,
@@ -49,18 +52,14 @@ logger = logging.getLogger(__name__)
 
 class DPDivergenceChecker(BaseChecker):
     """
-    Exploits the PROVEN edge in DP level interactions.
-    
-    PROVEN EDGE (372 interactions, Dec 5-24 2025):
-    - 89.8% of DP levels BOUNCE (hold)
-    - Only 10.2% BREAK
-    - Break-even R/R: 0.11
-    - Expected value: +0.1142% per trade
-    
+    DP level interaction checker (UNPROVEN_BOUNCE_ARTIFACT on historical bounce WR).
+
     EXPLOITATION MODES:
-    1. DP_CONFLUENCE: Trade bounces at DP levels (89.8% WR)
-    2. OPTIONS_DIVERGENCE: Contrarian trades when options disagree with DP
+    1. DP_CONFLUENCE: trade bounces at DP levels (SPY/QQQ)
+    2. OPTIONS_DIVERGENCE: contrarian when options disagree with DP
     """
+
+    edge_evidence_tier = DP_EDGE_EVIDENCE_TIER
     
     def __init__(
         self,
@@ -113,7 +112,7 @@ class DPDivergenceChecker(BaseChecker):
             logger.warning("No ChartExchange client - skipping DP divergence check")
             return alerts
         
-        logger.info("🔥 Running DP Divergence Check (89.8% WR proven)...")
+        logger.info("🔥 Running DP Divergence Check (tier=%s)...", DP_EDGE_EVIDENCE_TIER)
         
         try:
             # Get yesterday's date (T+1 DP data)
@@ -137,6 +136,26 @@ class DPDivergenceChecker(BaseChecker):
                             logger.info(f"   ⛔ Gate blocked {signal.symbol} {signal.direction}: {gate_result.reason}")
                             continue
                         gate_multiplier = gate_result.sizing_multiplier
+                        regime_kill = int(getattr(signal, "regime_kill_count", 0) or 0)
+                        if regime_kill >= 3:
+                            try:
+                                from backend.app.signals.high_vix_regime_engine import (
+                                    apply_triple_kill_sizing,
+                                )
+
+                                sk = apply_triple_kill_sizing(regime_kill)
+                                if sk.get("no_trade"):
+                                    logger.info(
+                                        "   ⛔ triple_kill sizing blocks %s %s",
+                                        signal.symbol,
+                                        signal.direction,
+                                    )
+                                    continue
+                                gate_multiplier = min(
+                                    gate_multiplier, float(sk["recommended_size"])
+                                )
+                            except Exception as sk_exc:
+                                logger.debug("triple_kill sizing skipped: %s", sk_exc)
                     except Exception as e:
                         logger.debug(f"Gate check skipped for {signal.symbol}: {e}")
 
@@ -189,7 +208,7 @@ class DPDivergenceChecker(BaseChecker):
             if dp_bias == 'NEUTRAL':
                 return None
             
-            # For SPY/QQQ, use DP confluence (89.8% WR proven)
+            # For SPY/QQQ, use DP confluence (bounce WR = UNPROVEN_BOUNCE_ARTIFACT)
             if symbol in ['SPY', 'QQQ']:
                 return generate_confluence_signal(
                     symbol, current_price, dp_bias, dp_strength,
@@ -284,7 +303,7 @@ class DPDivergenceChecker(BaseChecker):
         
         # Different colors for different signal types
         if signal.signal_type == 'DP_CONFLUENCE':
-            color = 0x00FF88  # Green for proven edge
+            color = 0x00FF88
             emoji = "🎯"
             title = f"{emoji} DP CONFLUENCE: {signal.symbol} {signal.direction}"
         else:
@@ -329,7 +348,7 @@ class DPDivergenceChecker(BaseChecker):
                 },
             ],
             "footer": {
-                "text": f"Type: {signal.signal_type} | Edge: 89.8% bounce rate proven"
+                "text": f"Type: {signal.signal_type} | Edge tier: {DP_EDGE_EVIDENCE_TIER}"
             },
             "timestamp": datetime.utcnow().isoformat()
         }
@@ -399,5 +418,5 @@ class DPDivergenceChecker(BaseChecker):
     # ── Learning stats (delegates to pure function) ─────────────────────
     
     def get_dp_learning_stats(self) -> Dict:
-        """Get statistics from dp_learning.db to show proven edge."""
+        """Get statistics from dp_learning.db (UNPROVEN_BOUNCE_ARTIFACT bounce WR labels)."""
         return get_dp_learning_stats()

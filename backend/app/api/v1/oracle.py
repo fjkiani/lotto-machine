@@ -156,6 +156,8 @@ class OracleSections(BaseModel):
 class OracleRequest(BaseModel):
     title:   Optional[str] = None
     action:  Optional[str] = None
+    symbol: Optional[str] = "SPY"
+    regime_kill_count: int = 0
     value:   Optional[str] = None
     price:   Optional[str] = None
     unit:    Optional[str] = None
@@ -169,6 +171,71 @@ class OracleRequest(BaseModel):
     oracle_sections: Optional[OracleSections] = None
     provider: Optional[str] = None
     tier: Optional[str] = None
+
+
+def _kill_count_from_request(req: OracleRequest) -> int:
+    kc = int(req.regime_kill_count or 0)
+    if kc > 0:
+        return kc
+    snap = req.kill_chain_snapshot
+    if snap and snap.verdict in ("WAR_VETO", "SOFT_VETO", "VETO"):
+        return max(kc, 3)
+    return kc
+
+
+def _apply_regime_gate_to_oracle_response(
+    payload: dict,
+    symbol: str,
+    action: str,
+    kill_count: int = 0,
+) -> dict:
+    """Attach regime_gate; downgrade LONG/SHORT to WATCH on veto or triple_kill."""
+    action_up = (action or "").strip().upper()
+    if action_up not in ("LONG", "SHORT"):
+        return payload
+
+    try:
+        from backend.app.signals.high_vix_regime_engine import vet_proposed_trade
+
+        vet = vet_proposed_trade(
+            symbol=(symbol or "SPY").upper(),
+            proposed_action=action_up,
+            kill_count=kill_count,
+            include_gemini_decision=False,
+        )
+    except Exception as exc:
+        logger.warning("regime gate unavailable: %s", exc)
+        payload["regime_gate"] = {
+            "approved": False,
+            "veto": None,
+            "sizing": None,
+            "active_signals": [],
+            "evidence_tier": "UNKNOWN",
+            "error": str(exc),
+        }
+        return payload
+
+    veto = vet.get("veto")
+    sizing = vet.get("sizing") or {}
+    payload["regime_gate"] = {
+        "approved": bool(vet.get("approved")),
+        "veto": veto,
+        "sizing": sizing,
+        "active_signals": vet.get("active_signals") or [],
+        "evidence_tier": vet.get("evidence_tier") or "VALIDATED_LEAD_OOS_PENDING",
+    }
+
+    vetoed = (
+        not vet.get("approved")
+        or sizing.get("triple_kill")
+        or (veto or {}).get("veto_type") == "CRASH_SHORT_VETO"
+    )
+    if vetoed:
+        payload["vetoed_original_action"] = action_up
+        payload["action"] = "WATCH"
+        if isinstance(payload.get("decision"), dict):
+            payload["decision"]["action"] = "WATCH"
+    return payload
 
 # ── Unified brief request ─────────────────────────────────────────────────────
 
@@ -954,7 +1021,7 @@ async def oracle_analyze(req: OracleRequest, request: Request):
         action = decision.get("action") or ""
         sentence = decision.get("sentence") or ""
         ok = action in ("LONG", "SHORT", "WATCH") and not decision.get("error")
-        return {
+        resp = {
             "analysis": sentence,
             "decision": {
                 "action": action,
@@ -984,6 +1051,10 @@ async def oracle_analyze(req: OracleRequest, request: Request):
             "status": decision.get("status"),
             "upstream_error": decision.get("error"),
         }
+        sym = (req.symbol or "SPY").upper()
+        return _apply_regime_gate_to_oracle_response(
+            resp, sym, action, _kill_count_from_request(req)
+        )
 
     user_prompt = _build_kc_prompt(req) if req.kill_chain_snapshot else _build_fallback_prompt(req)
     model = GROK_MODEL if effective == "grok" else OPENROUTER_MODEL
@@ -1031,7 +1102,25 @@ async def oracle_analyze(req: OracleRequest, request: Request):
                     )
                 except Exception as pe:
                     logger.warning("persist_oracle_signal failed: %s", pe)
-            return {"analysis": text, "parsed": parsed or None, "error": False, "mode": mode, **fields}
+            orch_action = (
+                (parsed.get("action") if isinstance(parsed, dict) else None)
+                or req.action
+                or ""
+            )
+            resp = {
+                "analysis": text,
+                "parsed": parsed or None,
+                "error": False,
+                "mode": mode,
+                "action": str(orch_action).upper() if orch_action else None,
+                **fields,
+            }
+            sym = (req.symbol or "SPY").upper()
+            if resp.get("action") in ("LONG", "SHORT"):
+                resp = _apply_regime_gate_to_oracle_response(
+                    resp, sym, resp["action"], _kill_count_from_request(req)
+                )
+            return resp
         err = last_completion().get("error") or "No content."
         return {
             "analysis": json.dumps({"audit": f"ORACLE_UPLINK_FAILURE: {err}"}),
@@ -1044,6 +1133,41 @@ async def oracle_analyze(req: OracleRequest, request: Request):
             "error": True,
             **_llm_fields(),
         }
+
+
+class RegimeCheckRequest(BaseModel):
+    symbol: str = "SPY"
+    proposed_action: str
+    kill_count: int = 0
+    include_gemini_decision: bool = False
+
+
+@router.get("/oracle/regime-edge")
+async def oracle_regime_edge(
+    symbols: Optional[str] = None,
+    include_gemini_decision: bool = False,
+):
+    """Point-in-time high-VIX regime signals (Round-3 mechanical edges)."""
+    from backend.app.signals.high_vix_regime_engine import evaluate_regime_edge
+
+    sym_list = [s.strip().upper() for s in (symbols or "SPY,QQQ,IWM").split(",") if s.strip()]
+    return evaluate_regime_edge(
+        symbols=sym_list,
+        include_gemini_decision=include_gemini_decision,
+    )
+
+
+@router.post("/oracle/regime-check")
+async def oracle_regime_check(req: RegimeCheckRequest):
+    """Vet a proposed trade against crash-short veto + triple-kill sizing."""
+    from backend.app.signals.high_vix_regime_engine import vet_proposed_trade
+
+    return vet_proposed_trade(
+        symbol=req.symbol,
+        proposed_action=req.proposed_action,
+        kill_count=req.kill_count,
+        include_gemini_decision=req.include_gemini_decision,
+    )
 
 
 @router.post("/oracle/or-brief")

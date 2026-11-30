@@ -1,7 +1,7 @@
 """
 DP Signal Models & Configuration
 
-Dataclass for divergence signals and proven-edge config constants.
+Dataclass for divergence signals and DP interaction config constants.
 Extracted from dp_divergence_checker.py for modularity.
 """
 
@@ -26,9 +26,11 @@ class DPDivergenceSignal:
     has_divergence: bool = False
 
 
-# Configuration based on proven data (372 interactions, Dec 5-24 2025)
+# Configuration for DP proximity trades (legacy 89.8% bounce WR = UNPROVEN_BOUNCE_ARTIFACT)
+DP_EDGE_EVIDENCE_TIER = "UNPROVEN_BOUNCE_ARTIFACT"
+
 DP_SIGNAL_CONFIG = {
-    # Proven edge: 89.8% WR means we only need 0.11 R/R to profit
+    # Historical sample WR labels withdrawn; size conservatively until OOS validation.
     'stop_pct': 0.25,            # Stop loss
     'target_pct': 0.15,          # Take profit (R/R = 0.6, well above 0.11 breakeven)
     'min_dp_volume': 500_000,    # Minimum DP level volume

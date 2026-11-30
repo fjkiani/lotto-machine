@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
+DP_BOUNCE_EDGE_TIER = "UNPROVEN_BOUNCE_ARTIFACT"
+
 _CACHE: Dict[str, Any] = {"ts": 0.0, "row": None, "key": ""}
 _TTL_SEC = 300.0
 _SIZE_PCT = {"FULL": 2.0, "HALF": 1.0, "QUARTER": 0.5, "NONE": 0.0}
@@ -119,6 +121,7 @@ def row_from_synthesis(result: Any) -> Optional[dict]:
         "is_master": True,
         "is_primary": True,
         "position_size_pct": size_pct,
+        "dp_edge_evidence_tier": DP_BOUNCE_EDGE_TIER,
         "technical_context": {
             "trigger_source": "signal_brain",
             "time_horizon": "session",

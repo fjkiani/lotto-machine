@@ -13,6 +13,8 @@ import yfinance as yf
 
 logger = logging.getLogger(__name__)
 
+DP_BOUNCE_EDGE_TIER = "UNPROVEN_BOUNCE_ARTIFACT"
+
 # Import existing monitor classes
 try:
     from live_monitoring.orchestrator.unified_monitor import UnifiedAlphaMonitor
@@ -114,7 +116,8 @@ class MonitorBridge:
                     "is_master_signal": signal.is_master_signal,
                     "is_actionable": signal.is_actionable,
                     "position_size_pct": signal.position_size_pct,
-                    "risk_reward_ratio": signal.risk_reward_ratio
+                    "risk_reward_ratio": signal.risk_reward_ratio,
+                    "dp_edge_evidence_tier": DP_BOUNCE_EDGE_TIER,
                 }
                 signal_dicts.append(signal_dict)
             

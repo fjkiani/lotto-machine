@@ -1,0 +1,494 @@
+"""
+High-VIX regime edge engine — deterministic, point-in-time evaluator.
+
+Signals validated in Round 3 (artifacts/round3_summary.json); production labels use
+VALIDATED_LEAD_OOS_PENDING — not "proven edge" until prospective OOS confirms.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
+
+import numpy as np
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_ROUND3_SUMMARY = _REPO_ROOT / "artifacts" / "round3_summary.json"
+
+DEFAULT_SYMBOLS = ("SPY", "QQQ", "IWM")
+VIX_SYMBOL = "^VIX"
+
+CAPITULATION_CANDIDATE = "B_matched_long_control"
+MEAN_REVERSION_CANDIDATE = "A_mean_reversion_proxy"
+CRASH_FLIP_CANDIDATE = "B_crash_flip_proxy"
+
+SIZE_FLOOR = 0.10
+DEFAULT_BASE_SIZE = 0.5
+
+_round3_cache: Optional[Dict[str, Any]] = None
+
+
+def coerce_round3_feature_returns(features: Dict[str, Any]) -> Dict[str, Any]:
+    """Round-3 JSON stores ret1/ret5 as percent; engine thresholds use decimals."""
+    out = dict(features)
+    for key in ("ret1", "ret5"):
+        val = out.get(key)
+        if val is None:
+            continue
+        try:
+            fval = float(val)
+        except (TypeError, ValueError):
+            continue
+        if abs(fval) > 0.25:
+            out[key] = fval / 100.0
+    return out
+
+
+def _load_round3_summary() -> Dict[str, Any]:
+    global _round3_cache
+    if _round3_cache is not None:
+        return _round3_cache
+    if not _ROUND3_SUMMARY.is_file():
+        logger.warning("round3_summary.json missing at %s", _ROUND3_SUMMARY)
+        _round3_cache = {"results": []}
+        return _round3_cache
+    with _ROUND3_SUMMARY.open(encoding="utf-8") as fh:
+        _round3_cache = json.load(fh)
+    return _round3_cache
+
+
+def round3_empirical_card(
+    candidate: str,
+    regime: str,
+    horizon: str,
+) -> Optional[Dict[str, Any]]:
+    """Pull one Round-3 result row; attach evidence tier for API consumers."""
+    data = _load_round3_summary()
+    for row in data.get("results") or []:
+        if (
+            row.get("candidate") == candidate
+            and row.get("regime") == regime
+            and row.get("horizon") == horizon
+            and (row.get("n_trades") or 0) > 0
+        ):
+            card = dict(row)
+            card["evidence_tier"] = "VALIDATED_LEAD_OOS_PENDING"
+            card["round3_source"] = str(_ROUND3_SUMMARY.relative_to(_REPO_ROOT))
+            return card
+    return None
+
+
+def classify_regime(vix: Optional[float]) -> str:
+    if vix is None or (isinstance(vix, float) and np.isnan(vix)):
+        return "MISSING"
+    if vix < 16:
+        return "LOW"
+    if vix <= 22:
+        return "MID"
+    return "HIGH"
+
+
+def apply_triple_kill_sizing(kill_count: int, base_size: float = DEFAULT_BASE_SIZE) -> Dict[str, Any]:
+    """
+    Position sizing with explicit triple-kill halt (W5 fix).
+
+    Three simultaneous risk kills MUST force flat — no SIZE_FLOOR override.
+    """
+    kill_count = max(0, int(kill_count))
+    if kill_count >= 3:
+        return {
+            "kill_count": kill_count,
+            "triple_kill": True,
+            "no_trade": True,
+            "recommended_size": 0.0,
+            "reason": "triple_kill: >=3 risk vetoes — hard flat (overrides 0.10 size floor)",
+        }
+    scale = {0: 1.0, 1: 0.5, 2: 1.0 / 3.0}.get(kill_count, 0.0)
+    raw = base_size * scale
+    size = max(SIZE_FLOOR, raw) if kill_count < 3 else 0.0
+    return {
+        "kill_count": kill_count,
+        "triple_kill": False,
+        "no_trade": False,
+        "recommended_size": round(size, 6),
+        "reason": f"kill_count={kill_count}; base={base_size}; scaled={raw:.4f}; floor={SIZE_FLOOR}",
+    }
+
+
+def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
+    out = df.copy()
+    out.columns = [str(c).strip().lower().replace(" ", "_") for c in out.columns]
+    required = {"close", "high", "low", "open", "volume"}
+    missing = required - set(out.columns)
+    if missing:
+        raise ValueError(f"OHLCV missing columns: {sorted(missing)}")
+    if not isinstance(out.index, pd.DatetimeIndex):
+        if "date" in out.columns:
+            out["date"] = pd.to_datetime(out["date"])
+            out = out.set_index("date")
+        elif "datetime" in out.columns:
+            out["datetime"] = pd.to_datetime(out["datetime"])
+            out = out.set_index("datetime")
+        else:
+            raise ValueError("dataframe needs DatetimeIndex or date/datetime column")
+    return out.sort_index()
+
+
+def compute_point_in_time_features(
+    ohlcv: pd.DataFrame,
+    vix_close_by_day: Optional[pd.Series] = None,
+) -> Dict[str, Any]:
+    """Last complete bar only — no lookahead."""
+    bars = _normalize_ohlcv(ohlcv)
+    if len(bars) < 51:
+        raise ValueError("need >= 51 daily bars for sma50 point-in-time features")
+
+    close = bars["close"]
+    high = bars["high"]
+    volume = bars["volume"]
+
+    ret1 = float(close.pct_change().iloc[-1])
+    ret5 = float((close.iloc[-1] / close.iloc[-6]) - 1.0) if len(close) >= 6 else float("nan")
+    sma20 = float(close.rolling(20, min_periods=20).mean().iloc[-1])
+    sma50 = float(close.rolling(50, min_periods=50).mean().iloc[-1])
+    prior20high = float(high.shift(1).rolling(20, min_periods=20).max().iloc[-1])
+    vol_ma = volume.shift(1).rolling(20, min_periods=20).mean().iloc[-1]
+    volume_ratio = float(volume.iloc[-1] / vol_ma) if vol_ma and vol_ma > 0 else float("nan")
+
+    as_of = bars.index[-1]
+    day_key = as_of.strftime("%Y-%m-%d") if hasattr(as_of, "strftime") else str(as_of)[:10]
+
+    vix = None
+    vix_day = None
+    if vix_close_by_day is not None and len(vix_close_by_day):
+        series = vix_close_by_day.sort_index()
+        if day_key in series.index:
+            vix = float(series.loc[day_key])
+            vix_day = day_key
+        else:
+            idx = series.index.astype(str)
+            past = series[idx <= day_key]
+            if len(past):
+                vix = float(past.iloc[-1])
+                vix_day = str(past.index[-1])[:10]
+
+    regime = classify_regime(vix)
+    downtrend = bool(sma20 < sma50 and ret5 < 0)
+
+    return {
+        "as_of": as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of),
+        "day": day_key,
+        "close": float(close.iloc[-1]),
+        "ret1": ret1,
+        "ret5": ret5,
+        "sma20": sma20,
+        "sma50": sma50,
+        "prior20high": prior20high,
+        "volume_ratio": volume_ratio,
+        "vix": vix,
+        "vix_asof_day": vix_day,
+        "regime": regime,
+        "downtrend": downtrend,
+    }
+
+
+def _fetch_yfinance_history(symbol: str, period: str = "6mo") -> pd.DataFrame:
+    try:
+        import yfinance as yf
+
+        t = yf.Ticker(symbol)
+        hist = t.history(period=period, interval="1d", auto_adjust=True)
+        if hist is None or hist.empty:
+            raise RuntimeError(f"empty history for {symbol}")
+        return hist
+    except Exception as exc:
+        logger.warning("yfinance fetch failed for %s: %s", symbol, exc)
+        raise
+
+
+def _vix_series_from_fetch() -> pd.Series:
+    vix_df = _fetch_yfinance_history(VIX_SYMBOL, period="1y")
+    vix_df = _normalize_ohlcv(vix_df)
+    idx = vix_df.index
+    days = pd.Series(idx).dt.strftime("%Y-%m-%d").values
+    return pd.Series(vix_df["close"].values, index=days)
+
+
+def evaluate_symbol_signals(
+    symbol: str,
+    features: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Evaluate regime signals and vetoes for one symbol."""
+    features = coerce_round3_feature_returns(features)
+    regime = features.get("regime")
+    vix = features.get("vix")
+    ret1 = features.get("ret1")
+    ret5 = features.get("ret5")
+    sma20 = features.get("sma20")
+    sma50 = features.get("sma50")
+
+    signals: List[Dict[str, Any]] = []
+    vetoes: List[Dict[str, Any]] = []
+
+    if regime == "HIGH" and vix is not None and vix > 22:
+        if sma20 < sma50 and ret5 < 0 and ret1 < 0:
+            card_1d = round3_empirical_card(CAPITULATION_CANDIDATE, "HIGH", "1d")
+            card_5d = round3_empirical_card(CAPITULATION_CANDIDATE, "HIGH", "5d")
+            signals.append(
+                {
+                    "signal_type": "CAPITULATION_SNAPBACK_LONG",
+                    "symbol": symbol,
+                    "action": "LONG",
+                    "hold_horizons_days": [1, 5],
+                    "entry_style": "next_open",
+                    "conditions": {
+                        "vix_gt": 22,
+                        "sma20_lt_sma50": True,
+                        "ret5_lt": 0,
+                        "ret1_lt": 0,
+                    },
+                    "empirical_card_1d": card_1d,
+                    "empirical_card_5d": card_5d,
+                }
+            )
+
+        if ret1 is not None and abs(ret1) >= 0.01:
+            fade_action = "SHORT" if ret1 > 0 else "LONG"
+            card = round3_empirical_card(MEAN_REVERSION_CANDIDATE, "HIGH", "1d")
+            signals.append(
+                {
+                    "signal_type": "HIGH_VIX_MEAN_REVERSION_1D",
+                    "symbol": symbol,
+                    "action": fade_action,
+                    "hold_horizons_days": [1],
+                    "entry_style": "next_open",
+                    "conditions": {
+                        "vix_gt": 22,
+                        "abs_ret1_gte": 0.01,
+                        "fade_prior_move": True,
+                    },
+                    "empirical_card_1d": card,
+                }
+            )
+
+    out = {
+        "symbol": symbol,
+        "features": features,
+        "signals": signals,
+        "vetoes": vetoes,
+        "abstain_reason": None,
+    }
+
+    if regime in ("LOW", "MID"):
+        out["abstain_reason"] = f"regime={regime}; high-VIX edges require VIX>22 (HIGH)"
+
+    return out
+
+
+def crash_short_veto(
+    features: Dict[str, Any],
+    proposed_action: str,
+) -> Optional[Dict[str, Any]]:
+    """Veto shorting oversold panic states (Round-3 crash flip killed)."""
+    features = coerce_round3_feature_returns(features)
+    action = (proposed_action or "").strip().upper()
+    if action != "SHORT":
+        return None
+    vix = features.get("vix")
+    if vix is None or vix < 16:
+        return None
+    if not (features.get("sma20", 0) < features.get("sma50", 0) and features.get("ret5", 0) < 0):
+        return None
+
+    regime = features.get("regime")
+    high_card = round3_empirical_card(CRASH_FLIP_CANDIDATE, "HIGH", "1d")
+    midhigh_card = round3_empirical_card(CRASH_FLIP_CANDIDATE, "MID+HIGH", "1d")
+
+    stress_high = (high_card or {}).get("stress_exp_pct", -1.170133537935279)
+    stress_midhigh = (midhigh_card or {}).get("stress_exp_pct", -0.7847699863440846)
+
+    return {
+        "veto": True,
+        "veto_type": "CRASH_SHORT_VETO",
+        "reason": (
+            f"SHORT vetoed in downtrend panic: Round-3 B_crash_flip_proxy "
+            f"HIGH 1d STRESS {stress_high:.4f}% | MID+HIGH 1d STRESS {stress_midhigh:.4f}%"
+        ),
+        "regime": regime,
+        "round3_high_1d_stress_exp_pct": stress_high,
+        "round3_midhigh_1d_stress_exp_pct": stress_midhigh,
+        "overridable": False,
+    }
+
+
+def _anonymize_for_gemini(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Strip calendar dates before LLM — keep structure only."""
+    clean = json.loads(json.dumps(payload, default=str))
+
+    def _scrub(obj: Any) -> Any:
+        if isinstance(obj, dict):
+            return {k: _scrub(v) for k, v in obj.items() if k not in ("as_of", "day", "vix_asof_day")}
+        if isinstance(obj, list):
+            return [_scrub(x) for x in obj]
+        return obj
+
+    return _scrub(clean)
+
+
+def optional_gemini_conviction(
+    context: Dict[str, Any],
+    include: bool,
+) -> Optional[Dict[str, Any]]:
+    if not include:
+        return None
+    try:
+        from backend.app.graph.llm_client import gemini_decide, provider_configured
+    except ImportError:
+        return {"error": "llm_client unavailable", "configured": False}
+
+    if not provider_configured("gemini"):
+        return {"configured": False, "advisory_only": True}
+
+    anon = _anonymize_for_gemini(context)
+    result = gemini_decide(anon)
+    answers = result.get("answers") or {}
+    conviction = answers.get("conviction") or {}
+    return {
+        "configured": True,
+        "advisory_only": True,
+        "model": result.get("model"),
+        "conviction_score": conviction.get("score"),
+        "conviction_confidence": conviction.get("confidence"),
+        "latency_ms": result.get("latency_ms"),
+        "error": result.get("error"),
+    }
+
+
+def evaluate_regime_edge(
+    symbols: Optional[List[str]] = None,
+    data_override: Optional[Dict[str, pd.DataFrame]] = None,
+    vix_override: Optional[pd.Series] = None,
+    include_gemini_decision: bool = False,
+) -> Dict[str, Any]:
+    syms = list(symbols or DEFAULT_SYMBOLS)
+    per_symbol: List[Dict[str, Any]] = []
+
+    vix_series = vix_override
+    if vix_series is None and not data_override:
+        try:
+            vix_series = _vix_series_from_fetch()
+        except Exception:
+            vix_series = None
+
+    for sym in syms:
+        try:
+            if data_override and sym in data_override:
+                ohlcv = data_override[sym]
+            else:
+                ohlcv = _fetch_yfinance_history(sym)
+            feats = compute_point_in_time_features(ohlcv, vix_close_by_day=vix_series)
+            per_symbol.append(evaluate_symbol_signals(sym, feats))
+        except Exception as exc:
+            per_symbol.append(
+                {
+                    "symbol": sym,
+                    "error": str(exc),
+                    "signals": [],
+                    "vetoes": [],
+                }
+            )
+
+    payload = {
+        "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "symbols": syms,
+        "per_symbol": per_symbol,
+        "round3_verdict": (_load_round3_summary().get("verdict") or "NO_PROVEN_EDGE"),
+        "prior_claim_correction": (
+            "Legacy DP bounce win-rate labels are UNPROVEN_BOUNCE_ARTIFACT; "
+            "use Round-3 mechanical cards for high-VIX regime edges."
+        ),
+    }
+    payload["gemini_conviction"] = optional_gemini_conviction(payload, include_gemini_decision)
+    return payload
+
+
+def vet_proposed_trade(
+    symbol: str,
+    proposed_action: str,
+    kill_count: int = 0,
+    data_override: Optional[Dict[str, pd.DataFrame]] = None,
+    vix_override: Optional[pd.Series] = None,
+    include_gemini_decision: bool = False,
+) -> Dict[str, Any]:
+    sym = (symbol or "SPY").upper()
+    ohlcv = None
+    if data_override and sym in data_override:
+        ohlcv = data_override[sym]
+    elif data_override and "SPY" in data_override:
+        ohlcv = data_override["SPY"]
+    else:
+        try:
+            ohlcv = _fetch_yfinance_history(sym)
+        except Exception as exc:
+            sizing = apply_triple_kill_sizing(kill_count)
+            return {
+                "symbol": sym,
+                "proposed_action": proposed_action,
+                "approved": False,
+                "error": str(exc),
+                "sizing": sizing,
+            }
+
+    vix_series = vix_override
+    if vix_series is None and not data_override:
+        try:
+            vix_series = _vix_series_from_fetch()
+        except Exception:
+            vix_series = None
+
+    features = compute_point_in_time_features(ohlcv, vix_close_by_day=vix_series)
+    veto = crash_short_veto(features, proposed_action)
+    sizing = apply_triple_kill_sizing(kill_count)
+
+    approved = sizing["no_trade"] is False and veto is None
+    evidence_tier = "VALIDATED_LEAD_OOS_PENDING"
+    reasons: List[str] = []
+    if sizing["no_trade"]:
+        reasons.append(sizing["reason"])
+    if veto:
+        reasons.append(veto["reason"])
+
+    sym_eval = evaluate_symbol_signals(sym, features)
+    for sig in sym_eval.get("signals") or []:
+        card = sig.get("empirical_card_1d") or sig.get("empirical_card_5d")
+        if isinstance(card, dict) and card.get("evidence_tier"):
+            evidence_tier = card["evidence_tier"]
+            break
+    context = {
+        "symbol": sym,
+        "proposed_action": proposed_action,
+        "features": features,
+        "signals": sym_eval.get("signals"),
+        "approved": approved,
+    }
+    gemini = optional_gemini_conviction(context, include_gemini_decision)
+
+    return {
+        "symbol": sym,
+        "proposed_action": (proposed_action or "").upper(),
+        "approved": approved,
+        "reasons": reasons,
+        "features": features,
+        "active_signals": sym_eval.get("signals"),
+        "veto": veto,
+        "sizing": sizing,
+        "evidence_tier": evidence_tier,
+        "gemini_conviction": gemini,
+        "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
+    }

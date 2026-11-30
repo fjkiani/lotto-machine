@@ -1,7 +1,8 @@
 """
-🔥 DP EDGE API ENDPOINTS
+DP edge API — raw dp_learning interaction stats.
 
-Provides access to the PROVEN 89.8% win rate DP exploitation system.
+Round-3 audit: bounce-rate labels are UNPROVEN_BOUNCE_ARTIFACT (reaction labeling);
+do not treat historical bounce % as a proven tradeable win rate.
 """
 
 import os
@@ -53,7 +54,7 @@ async def get_dp_edge_stats():
     """
     Get DP edge statistics from dp_learning.db.
     
-    Returns proven win rate, total interactions, and expected P&L.
+    Returns historical bounce/break counts from dp_learning.db plus honesty metadata.
     """
     try:
         db_path = 'data/dp_learning.db'
@@ -78,7 +79,7 @@ async def get_dp_edge_stats():
         
         if total == 0:
             conn.close()
-            return DPEdgeStats(
+            stats = DPEdgeStats(
                 win_rate=0,
                 total_interactions=0,
                 bounces=0,
@@ -87,6 +88,16 @@ async def get_dp_edge_stats():
                 expected_pnl_per_trade=0,
                 cumulative_pnl=0
             )
+            return {
+                **stats.model_dump(),
+                "edge_evidence_tier": "UNPROVEN_BOUNCE_ARTIFACT",
+                "round3_metadata": {
+                    "verdict": "NO_PROVEN_EDGE",
+                    "prior_claim_correction": (
+                        "Legacy 89.77%/89.8% PROVEN EDGE bounce-rate claims withdrawn"
+                    ),
+                },
+            }
         
         win_rate = bounces / total * 100
         breakeven_rr = breaks / bounces if bounces > 0 else 0
@@ -99,7 +110,7 @@ async def get_dp_edge_stats():
         
         conn.close()
         
-        return DPEdgeStats(
+        stats = DPEdgeStats(
             win_rate=win_rate,
             total_interactions=total,
             bounces=bounces,
@@ -108,6 +119,17 @@ async def get_dp_edge_stats():
             expected_pnl_per_trade=expected_pnl,
             cumulative_pnl=cumulative_pnl
         )
+        return {
+            **stats.model_dump(),
+            "edge_evidence_tier": "UNPROVEN_BOUNCE_ARTIFACT",
+            "round3_metadata": {
+                "verdict": "NO_PROVEN_EDGE",
+                "prior_claim_correction": (
+                    "Legacy 89.77%/89.8% PROVEN EDGE bounce-rate claims withdrawn; "
+                    "bounce reaction labeling artifact per artifacts/round3_summary.json"
+                ),
+            },
+        }
     
     except Exception as e:
         logger.error(f"Error fetching DP edge stats: {e}", exc_info=True)
