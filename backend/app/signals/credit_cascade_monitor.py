@@ -172,9 +172,14 @@ def compute_credit_cascade_telemetry(
         else None
     )
     hyg_ief_ret20 = float((ratio.iloc[-1] / ratio.iloc[-21]) - 1.0)
+    hyg_ret20 = float((hyg_aligned.iloc[-1] / hyg_aligned.iloc[-21]) - 1.0)
     ief_ret20 = float((ief_aligned.iloc[-1] / ief_aligned.iloc[-21]) - 1.0)
 
-    c059_credit20_pass = bool(hyg_ief_ret20 >= ROUND6_C059_CREDIT20_FLOOR)
+    # HYG/IEF ratio can fall when IEF rallies (flight-to-quality) even if HYG is stable.
+    c059_credit20_pass = bool(
+        hyg_ief_ret20 >= ROUND6_C059_CREDIT20_FLOOR
+        or (hyg_ret20 >= ROUND6_C059_CREDIT20_FLOOR and ief_ret20 >= 0.0)
+    )
     c059_rate20_pass = bool(ief_ret20 >= ROUND6_C059_RATE20_FLOOR)
     c059_macro_gate_pass = bool(c059_credit20_pass and c059_rate20_pass)
 
@@ -206,6 +211,7 @@ def compute_credit_cascade_telemetry(
         "hyg_ief_ret5": hyg_ief_ret5,
         "ief_ret5": ief_ret5,
         "hyg_ief_ret20": hyg_ief_ret20,
+        "hyg_ret20": hyg_ret20,
         "ief_ret20": ief_ret20,
         "c059_credit20_pass": c059_credit20_pass,
         "c059_rate20_pass": c059_rate20_pass,
