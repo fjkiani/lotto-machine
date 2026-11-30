@@ -250,6 +250,34 @@ def persist_from_kill_chain(result: Dict[str, Any], raw: Dict[str, Any]) -> None
             )
             c.commit()
 
+    try:
+        from core.utils.unified_ledger import mirror_canonical_snapshot_to_supabase
+
+        mirror_canonical_snapshot_to_supabase(
+            {
+                "captured_at": captured,
+                "spy_price": spy_price,
+                "gex_net": gex_net,
+                "gex_regime": gex_regime,
+                "gex_symbol": gex_symbol,
+                "dvr_pct": dvr_pct,
+                "dvr_triggered": bool(dvr_triggered),
+                "cot_specs_net": cot_specs,
+                "kill_chain_score": int(result.get("score") or 0),
+                "kill_chain_verdict": str(result.get("verdict") or "NEUTRAL"),
+                "kill_chain_direction": str(result.get("direction") or "MIXED"),
+                "confluence": str(result.get("confluence") or "WAITING"),
+                "vix": None,
+                "war_status": war_status,
+                "oil_wti": oil_wti,
+                "macro_regime": macro_regime,
+                "zo_directive": zo_directive[:2000] if zo_directive else None,
+                "payload": payload,
+            }
+        )
+    except Exception:
+        pass
+
 
 def load_latest_row() -> Optional[Dict[str, Any]]:
     init_canonical_db()
@@ -438,6 +466,25 @@ def persist_oracle_signal(
             )
             c.commit()
     _ORACLE_SIGNAL_BUMP += 1
+    try:
+        from core.utils.unified_ledger import mirror_oracle_signal_to_supabase
+
+        mirror_oracle_signal_to_supabase(
+            {
+                "created_at": created,
+                "slug": slug,
+                "title": title,
+                "action": action,
+                "confidence": float(confidence),
+                "risk_level": risk_level,
+                "strategy": strategy,
+                "kill_chain_score": kc_score,
+                "kill_chain_verdict": kc_verdict,
+                "payload": payload,
+            }
+        )
+    except Exception:
+        pass
 
 
 def load_recent_oracle_signals(max_age_hours: float = 4.0) -> List[Dict[str, Any]]:

@@ -74,7 +74,7 @@ def merge_with_last_good(result: dict) -> dict:
 
 
 def set_cache(result: dict) -> None:
-    """Persist result to cache and update last-good snapshot when healthy."""
+    """Persist result to cache, update last-good snapshot, and archive hourly brief."""
     global _brief_cache, _brief_cache_time, _last_good_brief, _last_good_time
     _brief_cache = result
     _brief_cache_time = time.time()
@@ -82,3 +82,9 @@ def set_cache(result: dict) -> None:
     if len(degraded) <= 6:
         _last_good_brief = result
         _last_good_time = _brief_cache_time
+    try:
+        from core.utils.unified_ledger import persist_brief_snapshot
+
+        persist_brief_snapshot(result)
+    except Exception:
+        pass

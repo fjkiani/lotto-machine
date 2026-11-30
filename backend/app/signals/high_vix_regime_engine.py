@@ -1706,6 +1706,13 @@ def evaluate_regime_edge(
         for row in per_symbol
         if "features" in row and isinstance(row["features"], dict)
     }
+    if data_override is None and vix_override is None and vix3m_override is None:
+        try:
+            from core.utils.unified_ledger import persist_regime_evaluation
+
+            persist_regime_evaluation(payload, sync=False)
+        except Exception:
+            pass
     return payload
 
 

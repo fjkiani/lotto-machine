@@ -361,6 +361,27 @@ class PaperTradeScheduler:
         
         # Send to Discord
         _send_discord(paper_trade)
+
+        # Dual-write economic release paper trade to Supabase alerts ledger
+        try:
+            from core.utils.supabase_storage import write_alert
+
+            write_alert(
+                {
+                    "timestamp": paper_trade["timestamp"],
+                    "alert_type": "econ_release_paper_trade",
+                    "title": f"{paper_trade['event']} -> {paper_trade['signal']}",
+                    "description": (
+                        f"surprise={paper_trade['surprise_pct']:+.2f}% "
+                        f"spy_30m={paper_trade.get('spy_30m_pct')}% correct={correct}"
+                    ),
+                    "embed_json": paper_trade,
+                    "source": "paper_trade_scheduler",
+                    "symbol": "SPY",
+                }
+            )
+        except Exception as e:
+            logger.debug(f"Supabase paper trade mirror skipped: {e}")
         
         logger.info(f"📊 Paper trade logged: {alert.event_name} → {'✅' if correct else '❌'}")
         return paper_trade

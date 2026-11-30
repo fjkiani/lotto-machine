@@ -91,7 +91,29 @@ def register_signal(signal_id: str, symbol: str, action: str,
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (signal_id, symbol, action, entry_price, target_price, stop_price, timestamp, reasoning))
         conn.commit()
-        return cur.rowcount > 0  # rowcount=1 on insert, 0 on ignore
+        inserted = cur.rowcount > 0  # rowcount=1 on insert, 0 on ignore
+        if inserted:
+            try:
+                from core.utils.supabase_storage import write_signal_outcome
+
+                stop_pct = round(abs(entry_price - stop_price) / entry_price * 100, 3) if entry_price else None
+                target_pct = round(abs(target_price - entry_price) / entry_price * 100, 3) if entry_price else None
+                write_signal_outcome(
+                    {
+                        "signal_id": signal_id,
+                        "symbol": symbol,
+                        "direction": action,
+                        "entry_price": entry_price,
+                        "stop_pct": stop_pct,
+                        "target_pct": target_pct,
+                        "source": "signal_outcome_tracker",
+                        "entry_time": timestamp,
+                        "outcome": "PENDING",
+                    }
+                )
+            except Exception:
+                pass
+        return inserted
     except Exception as e:
         logger.error(f"Failed to register signal {signal_id}: {e}")
         return False
@@ -204,6 +226,20 @@ def check_outcomes() -> dict:
                 "signal_id": signal_id, "symbol": sym,
                 "outcome": outcome, "pnl_pct": pnl
             })
+            try:
+                from core.utils.supabase_storage import is_enabled, update_signal_outcome
+
+                if is_enabled():
+                    update_signal_outcome(signal_id, {
+                        "outcome": outcome,
+                        "exit_price": close_price,
+                        "pnl_pct": pnl,
+                        "outcome_time": now.isoformat(),
+                        "max_favorable": round(mfe, 4),
+                        "max_adverse": round(mae, 4),
+                    })
+            except Exception as supa_err:
+                logger.debug(f"Supabase outcome update skipped: {supa_err}")
         else:
             conn.execute("""
                 UPDATE signal_outcomes

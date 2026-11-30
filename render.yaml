@@ -27,9 +27,19 @@ services:
       - key: RENDER_SERVICE_URL
         sync: false  # Set this in Render dashboard to: https://lotto-machine.onrender.com
       - key: ALPACA_API_KEY
-        sync: false  # Set in Render dashboard - for paper trade 30m bars
+        sync: false  # Set in Render dashboard - Alpaca Trading + Market Data
       - key: ALPACA_SECRET_KEY
-        sync: false  # Set in Render dashboard - for paper trade 30m bars
+        sync: false  # Set in Render dashboard - Alpaca Trading + Market Data
+      - key: ALPACA_BASE_URL
+        value: https://paper-api.alpaca.markets/v2  # Locked to Paper unless ALPACA_ALLOW_LIVE=true
+      - key: ALPACA_PAPER_TRADE
+        value: "true"
+      - key: ALPACA_AUTO_EXECUTE
+        value: "false"  # Flip to "true" in Render dashboard to enable 16:05/19:05 ET MOO scheduler
+      - key: SUPABASE_URL
+        sync: false  # Set in Render dashboard - https://gpirjathvfoqjurjhdxq.supabase.co
+      - key: SUPABASE_KEY
+        sync: false  # Set in Render dashboard - Supabase service_role key for dual-write ledger
       - key: FINNHUB_API_KEY
         sync: false  # Set in Render dashboard - insider transactions + sentiment
       - key: DIFFBOT_TOKEN
