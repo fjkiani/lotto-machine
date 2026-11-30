@@ -396,6 +396,8 @@ export const oracleApi = {
     const params = new URLSearchParams();
     if (opts?.universe === 'all16') {
       params.set('universe', 'all16');
+    } else if (opts?.universe === 'core8') {
+      params.set('universe', 'core8');
     } else if (opts?.symbols) {
       params.set('symbols', opts.symbols);
     } else {

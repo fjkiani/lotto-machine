@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { dpApi } from '../../lib/api';
 import { DPPatternCard } from './DPPatternCard';
+import { CompactRegimeStatusBanner } from '../signals/CompactRegimeStatusBanner';
 
 interface DPEdgeStats {
   win_rate: number;
@@ -190,6 +191,7 @@ export function DPEdgeDashboard() {
       </div>
 
       <div className="p-5 space-y-5">
+        <CompactRegimeStatusBanner />
         {unprovenBounce && stats?.round3_metadata?.prior_claim_correction && (
           <div className="text-[11px] text-amber-400/90 border border-amber-500/30 bg-amber-500/5 rounded-lg p-3 font-mono leading-relaxed">
             {stats.round3_metadata.prior_claim_correction}
