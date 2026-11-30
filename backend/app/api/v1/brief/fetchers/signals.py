@@ -120,31 +120,17 @@ def fetch_pivots() -> dict:
 
 
 def fetch_darkpool_context() -> dict:
-    """Fetch rich SPY dark pool context via loopback to /darkpool/SPY/summary + /darkpool/narrative.
-
-    Uses the same loopback HTTP pattern as fetch_ta_consensus to keep memory lean.
-    Returns:
-      - Core flow metrics (dp_percent, buying_pressure, dp_position_dollars, etc.)
-      - nearest_support / nearest_resistance (GEX-derived price levels with strength)
-      - battlegrounds (contested zones)
-      - narrative (multi-ticker SPY vs QQQ vs IWM prose from Stockgrid)
-    """
+    """Fetch rich SPY dark pool context via sync httpx loopback (worker-thread safe; no nest_asyncio)."""
     import httpx
-    import asyncio
-    import nest_asyncio
     import os
 
-    nest_asyncio.apply()
-
-    async def _fetch():
+    try:
         port = os.environ.get("PORT", "8000")
         base = f"http://127.0.0.1:{port}/api/v1"
         result = {}
-
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            # 1) Rich summary — S/R levels, battlegrounds, short vol, buying pressure
+        with httpx.Client(timeout=6.5) as client:
             try:
-                r1 = await client.get(f"{base}/darkpool/SPY/summary")
+                r1 = client.get(f"{base}/darkpool/SPY/summary")
                 if r1.status_code == 200:
                     data = r1.json()
                     summary = data.get("summary", {})
@@ -163,9 +149,8 @@ def fetch_darkpool_context() -> dict:
             except Exception as e:
                 logger.warning(f"DP summary loopback failed: {e}")
 
-            # 2) Multi-ticker narrative — SPY vs QQQ vs IWM prose
             try:
-                r2 = await client.get(f"{base}/darkpool/narrative")
+                r2 = client.get(f"{base}/darkpool/narrative")
                 if r2.status_code == 200:
                     result["narrative"] = r2.json().get("narrative")
                 else:
@@ -174,9 +159,6 @@ def fetch_darkpool_context() -> dict:
                 logger.warning(f"DP narrative loopback failed: {e}")
 
         return result if result else {"error": "All DP loopback calls failed"}
-
-    try:
-        return asyncio.run(_fetch())
     except Exception as e:
         logger.warning(f"Darkpool context fetch failed: {e}")
         return {"error": str(e)}
@@ -217,23 +199,17 @@ def fetch_axlfi_walls() -> dict:
 
 
 def fetch_ta_consensus() -> dict:
-    """Fetch TA consensus using a loopback to keep memory stable across large DataFrames."""
+    """Fetch TA consensus via sync httpx loopback (worker-thread safe; no nest_asyncio)."""
     try:
         import httpx
-        import asyncio
-        import nest_asyncio
         import os
-        nest_asyncio.apply()
-        
-        async def _fetch():
-            port = os.environ.get("PORT", "8000")
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                r = await client.get(f"http://127.0.0.1:{port}/api/v1/ta/SPY/consensus")
-                if r.status_code == 200:
-                    return r.json()
-                return {'error': f"HTTP {r.status_code}"}
-        
-        return asyncio.run(_fetch())
+
+        port = os.environ.get("PORT", "8000")
+        with httpx.Client(timeout=5.5) as client:
+            r = client.get(f"http://127.0.0.1:{port}/api/v1/ta/SPY/consensus")
+            if r.status_code == 200:
+                return r.json()
+            return {'error': f"HTTP {r.status_code}"}
     except Exception as e:
         logger.warning(f"TA consensus fetch failed: {e}")
         return {'error': str(e)}
