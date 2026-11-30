@@ -347,3 +347,87 @@ def test_regime_check_http_200(monkeypatch):
     )
     assert resp.status_code == 200
     assert resp.json()["approved"] is True
+
+
+def test_regime_portfolio_gemini_overlay_audit_receipt():
+    payload = hve.load_regime_portfolio_payload()
+    audit = payload.get("gemini_overlay_audit") or {}
+    assert audit.get("overall_verdict") == "OVERLAY_NO_INCREMENTAL_EDGE"
+    assert audit.get("n_total_live_calls") == 536
+    assert audit.get("leaked_prompts") == 0
+    assert audit.get("gating_policy") == hve.GEMINI_GATING_POLICY
+    tier1 = next((t for t in audit.get("tiers") or [] if t.get("tier") == "tier1_decision"), None)
+    assert tier1 is not None
+    assert tier1.get("passive_stress_exp_pct") == pytest.approx(0.7603354991697111, rel=1e-4)
+    assert tier1.get("gemini_filtered_stress_exp_pct") == pytest.approx(-0.126827508396625, rel=1e-4)
+
+
+def test_regime_portfolio_http_gemini_overlay_audit():
+    from backend.app.api.v1 import oracle as oracle_mod
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+    resp = client.get("/api/v1/oracle/regime-portfolio")
+    assert resp.status_code == 200
+    audit = resp.json().get("gemini_overlay_audit") or {}
+    assert audit.get("overall_verdict") == "OVERLAY_NO_INCREMENTAL_EDGE"
+    assert audit.get("n_total_live_calls") == 536
+
+
+def _high_vix_capitulation_bars() -> tuple[pd.DataFrame, pd.Series]:
+    bars = _synthetic_bars(last_ret=-0.02, penult_ret=-0.01)
+    vix = _vix_series_for_dates(bars, 28.0)
+    return bars, vix
+
+
+def test_vet_gemini_sell_does_not_veto_approved_long(monkeypatch):
+    bars, vix = _high_vix_capitulation_bars()
+
+    def _fake_gemini(_ctx, include):
+        if not include:
+            return None
+        return {
+            "configured": True,
+            "advisory_only": True,
+            "llm_action": "SELL",
+            "model": "models/gemini-decision-1",
+        }
+
+    monkeypatch.setattr(hve, "optional_gemini_conviction", _fake_gemini)
+    result = hve.vet_proposed_trade(
+        "SPY",
+        "LONG",
+        kill_count=0,
+        data_override={"SPY": bars},
+        vix_override=vix,
+        include_gemini_decision=True,
+    )
+  # vix3m for backwardation — inject via compute by patching series fetch is harder; unverified backwardation still allows H1
+    assert result["approved"] is True
+    assert result["veto"] is None
+    assert result["gemini_conviction"]["advisory_only"] is True
+    assert result["gemini_conviction"]["llm_action"] == "SELL"
+    assert result["gemini_conviction"]["gating_policy"] == hve.GEMINI_GATING_POLICY
+    assert result["gemini_conviction"]["may_alter_mechanical_gates"] is False
+
+
+def test_vet_gemini_no_trade_does_not_veto_approved_long(monkeypatch):
+    bars, vix = _high_vix_capitulation_bars()
+
+    def _fake_gemini(_ctx, include):
+        if not include:
+            return None
+        return {"configured": True, "advisory_only": True, "llm_action": "NO_TRADE"}
+
+    monkeypatch.setattr(hve, "optional_gemini_conviction", _fake_gemini)
+    result = hve.vet_proposed_trade(
+        "SPY",
+        "LONG",
+        kill_count=0,
+        data_override={"SPY": bars},
+        vix_override=vix,
+        include_gemini_decision=True,
+    )
+    assert result["approved"] is True
+    assert result["sizing"]["no_trade"] is False

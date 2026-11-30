@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _ROUND3_SUMMARY = _REPO_ROOT / "artifacts" / "round3_summary.json"
 _ROUND4_SUMMARY = _REPO_ROOT / "artifacts" / "round4_summary.json"
+_GEMINI_OVERLAY_ROUND4 = _REPO_ROOT / "artifacts" / "gemini_clean_overlay_round4.json"
+
+GEMINI_GATING_POLICY = "ADVISORY_ONLY_NEVER_VETO_MECHANICAL_H1_H3"
 
 DEFAULT_SYMBOLS = ("SPY", "QQQ", "IWM", "DIA", "SMH", "XLF", "XLE", "TLT")
 VIX_SYMBOL = "^VIX"
@@ -43,6 +46,7 @@ DEFAULT_BASE_SIZE = 0.5
 
 _round3_cache: Optional[Dict[str, Any]] = None
 _round4_cache: Optional[Dict[str, Any]] = None
+_gemini_overlay_cache: Optional[Dict[str, Any]] = None
 
 
 def coerce_round3_feature_returns(features: Dict[str, Any]) -> Dict[str, Any]:
@@ -109,14 +113,80 @@ def round4_empirical_card(hypothesis: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _load_gemini_overlay_round4() -> Dict[str, Any]:
+    global _gemini_overlay_cache
+    if _gemini_overlay_cache is not None:
+        return _gemini_overlay_cache
+    if not _GEMINI_OVERLAY_ROUND4.is_file():
+        logger.warning("gemini_clean_overlay_round4.json missing at %s", _GEMINI_OVERLAY_ROUND4)
+        _gemini_overlay_cache = {}
+        return _gemini_overlay_cache
+    with _GEMINI_OVERLAY_ROUND4.open(encoding="utf-8") as fh:
+        _gemini_overlay_cache = json.load(fh)
+    return _gemini_overlay_cache
+
+
+def _tier_overlay_audit_row(tier_key: str, tier_block: Dict[str, Any]) -> Dict[str, Any]:
+    oos = tier_block.get("oos") or {}
+    passive = oos.get("passive_take_all_oos") or {}
+    filtered = oos.get("gemini_filtered_oos") or {}
+    latency = oos.get("latency_ms") or {}
+    return {
+        "tier": tier_key,
+        "n_live_calls": tier_block.get("n_prompts"),
+        "http_errors": tier_block.get("http_errors"),
+        "oos_verdict": oos.get("verdict"),
+        "passive_stress_exp_pct": passive.get("stress_exp_pct"),
+        "gemini_filtered_stress_exp_pct": filtered.get("stress_exp_pct"),
+        "passive_n_trades": passive.get("n_trades"),
+        "gemini_filtered_n_trades": filtered.get("n_trades"),
+        "p50_ms": latency.get("p50_ms"),
+        "p95_ms": latency.get("p95_ms"),
+    }
+
+
+def build_gemini_overlay_audit() -> Dict[str, Any]:
+    """Verified Round-4 Gemini overlay receipt — advisory only, never gates H1/H3 mechanical paths."""
+    overlay = _load_gemini_overlay_round4()
+    if not overlay:
+        return {
+            "error": "gemini_clean_overlay_round4.json unavailable",
+            "gating_policy": GEMINI_GATING_POLICY,
+        }
+
+    tier_specs = (
+        ("tier1_decision", overlay.get("tier1_decision") or {}),
+        ("tier2_flash", overlay.get("tier2_flash") or {}),
+        ("tier3_hydrogen_B_only", overlay.get("tier3_hydrogen_B_only") or {}),
+    )
+    tiers = [_tier_overlay_audit_row(name, block) for name, block in tier_specs if block]
+    n_total = sum(int((block or {}).get("n_prompts") or 0) for _, block in tier_specs)
+    http_errors = sum(int((block or {}).get("http_errors") or 0) for _, block in tier_specs)
+    tier1_latency = ((overlay.get("tier1_decision") or {}).get("oos") or {}).get("latency_ms") or {}
+
+    return {
+        "overall_verdict": overlay.get("overall_verdict"),
+        "leaked_prompts": overlay.get("leaked_prompts", 0),
+        "n_total_live_calls": n_total,
+        "http_errors": http_errors,
+        "p50_ms": tier1_latency.get("p50_ms"),
+        "gating_policy": GEMINI_GATING_POLICY,
+        "tiers": tiers,
+        "round4_source": str(_GEMINI_OVERLAY_ROUND4.relative_to(_REPO_ROOT)),
+        "generated_at_utc": overlay.get("generated_at_utc"),
+    }
+
+
 def load_regime_portfolio_payload() -> Dict[str, Any]:
     """Structured Round-4 portfolio benchmark payload for GET /oracle/regime-portfolio."""
     data = _load_round4_summary()
+    gemini_overlay_audit = build_gemini_overlay_audit()
     if not data:
         return {
             "error": "round4_summary.json unavailable",
             "primary_scores": [],
             "portfolio_scores": [],
+            "gemini_overlay_audit": gemini_overlay_audit,
         }
 
     attestation = (data.get("artifacts") or {}).get("freeze_attestation.json") or {}
@@ -144,6 +214,7 @@ def load_regime_portfolio_payload() -> Dict[str, Any]:
             "Round-4 hypotheses are UNPROVEN at m=3 Holm; portfolio metrics are "
             "historical conditional replay — not live P&L or PROVEN edge."
         ),
+        "gemini_overlay_audit": gemini_overlay_audit,
     }
 
 
@@ -485,6 +556,36 @@ def _anonymize_for_gemini(payload: Dict[str, Any]) -> Dict[str, Any]:
     return _scrub(clean)
 
 
+def _llm_action_from_gemini_answers(answers: Dict[str, Any]) -> Optional[str]:
+    """Normalize Gemini decision API action for overlay audit (SELL / NO_TRADE semantics)."""
+    action_block = answers.get("action")
+    if not isinstance(action_block, dict):
+        return None
+    raw = str(action_block.get("choice") or "").strip().upper()
+    if raw == "SHORT":
+        return "SELL"
+    if raw == "WATCH":
+        return "NO_TRADE"
+    if raw in ("LONG", "SELL", "NO_TRADE"):
+        return raw
+    return raw or None
+
+
+def _attach_gemini_advisory_only(
+    gemini: Optional[Dict[str, Any]],
+    mechanical: Optional[Dict[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    if gemini is None:
+        return None
+    out = dict(gemini)
+    out["advisory_only"] = True
+    out["gating_policy"] = GEMINI_GATING_POLICY
+    out["may_alter_mechanical_gates"] = False
+    if mechanical is not None:
+        out["mechanical_snapshot"] = mechanical
+    return out
+
+
 def optional_gemini_conviction(
     context: Dict[str, Any],
     include: bool,
@@ -494,24 +595,28 @@ def optional_gemini_conviction(
     try:
         from backend.app.graph.llm_client import gemini_decide, provider_configured
     except ImportError:
-        return {"error": "llm_client unavailable", "configured": False}
+        return _attach_gemini_advisory_only(
+            {"error": "llm_client unavailable", "configured": False, "advisory_only": True}
+        )
 
     if not provider_configured("gemini"):
-        return {"configured": False, "advisory_only": True}
+        return _attach_gemini_advisory_only({"configured": False, "advisory_only": True})
 
     anon = _anonymize_for_gemini(context)
     result = gemini_decide(anon)
     answers = result.get("answers") or {}
     conviction = answers.get("conviction") or {}
-    return {
+    base = {
         "configured": True,
         "advisory_only": True,
         "model": result.get("model"),
+        "llm_action": _llm_action_from_gemini_answers(answers),
         "conviction_score": conviction.get("score"),
         "conviction_confidence": conviction.get("confidence"),
         "latency_ms": result.get("latency_ms"),
         "error": result.get("error"),
     }
+    return _attach_gemini_advisory_only(base)
 
 
 def evaluate_regime_edge(
@@ -570,7 +675,14 @@ def evaluate_regime_edge(
             "Round-4 frozen H1/H3 rules are HISTORICAL_CONDITIONAL_UNPROVEN — not PROVEN edge."
         ),
     }
-    payload["gemini_conviction"] = optional_gemini_conviction(payload, include_gemini_decision)
+    mechanical = {
+        "per_symbol_signals": [
+            {"symbol": row.get("symbol"), "signals": list(row.get("signals") or [])}
+            for row in per_symbol
+        ],
+    }
+    gemini = optional_gemini_conviction(payload, include_gemini_decision)
+    payload["gemini_conviction"] = _attach_gemini_advisory_only(gemini, mechanical)
     return payload
 
 
@@ -640,8 +752,16 @@ def vet_proposed_trade(
         "signals": sym_eval.get("signals"),
         "approved": approved,
     }
+    mechanical = {
+        "approved": approved,
+        "veto": veto,
+        "sizing": dict(sizing),
+        "active_signals": list(sym_eval.get("signals") or []),
+    }
     gemini = optional_gemini_conviction(context, include_gemini_decision)
+    gemini = _attach_gemini_advisory_only(gemini, mechanical)
 
+    # Hard lock: LLM overlay is advisory — never mutates mechanical approve/veto/sizing/signals.
     return {
         "symbol": sym,
         "proposed_action": (proposed_action or "").upper(),
