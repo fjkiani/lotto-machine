@@ -930,5 +930,22 @@
         "win_pct": 64.62093862815884
       }
     }
+  },
+  "biomni_final_bundle_reconciliation": {
+    "biomni_parent_session_id": "sess_880f18ddf7f1",
+    "biomni_child5_validator_session_id": "sess_7e6a26959e9e",
+    "edge_exploit_round7_json_sha256": "d34f0f1df37505ce55262eed6cbbd548576a95096dc2444b0fbd4f8bcefb23a2",
+    "edge_exploit_round7_json_bytes": 46445013,
+    "edge_exploit_round7_md_sha256": "3a0ab939d78a63e2f4ec2687b3c4b96029986ad6a68002c08243cf741954a100",
+    "edge_exploit_round7_md_bytes": 15890,
+    "biomni_child5_checks_passed": "17/17",
+    "biomni_child5_h1_full_window_max_diff_usd": 0.0,
+    "biomni_child5_h2_pre_stop_max_diff_usd": 3.346940502524376e-10,
+    "biomni_clean_replay_deterministic_files_identical": 190,
+    "local_macos_vs_biomni_16book_max_equity_diff_usd": 5.209585651755333e-09,
+    "local_macos_vs_biomni_16book_max_stat_diff": 7.318590178329032e-13,
+    "local_macos_vs_biomni_wild_bootstrap_p_diff": 0.0,
+    "biomni_h1_p_holm_formal": null,
+    "biomni_h1_p_holm_note": "null because H2 stopped on 2022-12-29 for $291.20 GDX SPY-short collateral shortfall; conservative m=2 upper bound if H2 fails to reject H0 is 0.08402765157488863; both H1 and H2 remain strictly UNPROVEN"
   }
 }
