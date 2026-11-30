@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { oracleApi } from '../../lib/api';
-import { formatPctPoints } from './regimeUnitFormat';
+import { formatPctPoints, formatReturnDecimal, formatSlotCapPercent } from './regimeUnitFormat';
 
 type RegimeSignal = { signal_type?: string; action?: string };
 type RegimeVeto = { veto_type?: string; blocked_action?: string };
@@ -17,8 +17,20 @@ type PerSymbolRow = {
   vetoes?: RegimeVeto[];
 };
 
+interface CreditRateTelemetry {
+  status?: string;
+  hyg_ief_ratio?: number | null;
+  hyg_ief_below_sma20?: boolean | null;
+  hyg_ief_ret5?: number | null;
+  ief_ret5?: number | null;
+  vol_scaled_slot_weight?: number | null;
+  diagnostic_only?: boolean;
+  gating_status?: string;
+}
+
 interface RegimeEdgePayload {
   per_symbol?: PerSymbolRow[];
+  credit_rate_telemetry?: CreditRateTelemetry | null;
   offline?: boolean;
 }
 
@@ -201,6 +213,10 @@ export function CompactRegimeStatusBanner({ className = '' }: { className?: stri
         </span>
       </div>
 
+      {edge?.credit_rate_telemetry?.status === 'ok' && (
+        <CreditMacroTelemetryPills telemetry={edge.credit_rate_telemetry} />
+      )}
+
       <div className="flex flex-wrap items-center gap-2 mt-2">
         <span
           className="text-[9px] font-mono px-2 py-0.5 rounded border border-amber-500/40 text-amber-200 bg-amber-500/10"
@@ -217,6 +233,49 @@ export function CompactRegimeStatusBanner({ className = '' }: { className?: stri
         </span>
       </div>
     </MotionlessBanner>
+  );
+}
+
+function CreditMacroTelemetryPills({ telemetry }: { telemetry: CreditRateTelemetry }) {
+  const below = telemetry.hyg_ief_below_sma20 === true;
+  const ratio =
+    typeof telemetry.hyg_ief_ratio === 'number' && Number.isFinite(telemetry.hyg_ief_ratio)
+      ? telemetry.hyg_ief_ratio.toFixed(3)
+      : '—';
+  const smaLabel = below ? 'below SMA20' : 'above SMA20';
+  const hygIef5d =
+    typeof telemetry.hyg_ief_ret5 === 'number'
+      ? formatReturnDecimal(telemetry.hyg_ief_ret5)
+      : null;
+  const ief5d =
+    typeof telemetry.ief_ret5 === 'number' ? formatReturnDecimal(telemetry.ief_ret5) : null;
+  const invSlot =
+    typeof telemetry.vol_scaled_slot_weight === 'number'
+      ? formatSlotCapPercent(telemetry.vol_scaled_slot_weight)
+      : '—';
+
+  const pillClass =
+    'text-[9px] font-mono px-1.5 py-0.5 rounded border border-indigo-500/30 text-indigo-200 bg-indigo-500/10';
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 mt-2">
+      <span className={pillClass} title="HYG/IEF credit stress ratio vs 20d SMA">
+        HYG/IEF {ratio} ({smaLabel})
+        {hygIef5d != null ? ` · 5d ${hygIef5d}` : ''}
+      </span>
+      {ief5d != null && (
+        <span className={pillClass} title="IEF 5-session return">
+          IEF 5d {ief5d}
+        </span>
+      )}
+      <span
+        className={pillClass}
+        title="Inverse-VIX slot cap (diagnostic only — Round 6 walk-forward pending)"
+      >
+        Inv-VIX Slot {invSlot}
+        <span className="text-indigo-300/70 ml-1">· diag · R6 pending</span>
+      </span>
+    </div>
   );
 }
 
