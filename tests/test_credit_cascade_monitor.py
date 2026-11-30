@@ -278,13 +278,7 @@ def test_c059_twenty_session_returns_and_boundary_pass():
         (hyg.iloc[-1] / ief.iloc[-1]) / (hyg.iloc[-21] / ief.iloc[-21]) - 1.0,
         rel=1e-9,
     )
-    assert tel["c059_credit20_pass"] == (
-        tel["hyg_ief_ret20"] >= ROUND6_C059_CREDIT20_FLOOR
-        or (
-            tel["hyg_ret20"] >= ROUND6_C059_CREDIT20_FLOOR
-            and tel["ief_ret20"] >= 0.0
-        )
-    )
+    assert tel["c059_credit20_pass"] == (tel["hyg_ief_ret20"] >= ROUND6_C059_CREDIT20_FLOOR)
     assert tel["c059_rate20_pass"] == (tel["ief_ret20"] >= ROUND6_C059_RATE20_FLOOR)
     assert tel["c059_macro_gate_pass"] == (
         tel["c059_credit20_pass"] and tel["c059_rate20_pass"]

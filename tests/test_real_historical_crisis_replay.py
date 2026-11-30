@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, Tuple
 
 import numpy as np
 import pandas as pd
@@ -226,9 +226,9 @@ class TestGFC2008LehmanRip:
 
 
 class TestYENCarry2024VIXBackwardation:
-    """Yen carry unwind — VIX backwardation snapback without credit/rate cascade."""
+    """Yen carry unwind — frozen C059 blocks ratio stress; gate opens after stabilization."""
 
-    def test_backwardation_snapback_long_on_2024_08_05(self) -> None:
+    def test_2024_08_05_flight_to_safety_blocks_c059_long(self) -> None:
         as_of = "2024-08-05"
         data, vix, vix3m = _crisis_data("YEN_CARRY_2024", as_of)
         tel = compute_credit_cascade_telemetry(
@@ -239,15 +239,66 @@ class TestYENCarry2024VIXBackwardation:
             allow_network=False,
         )
 
+        assert tel["ief_ret20"] == pytest.approx(0.03811444951693388, rel=1e-5)
+        assert tel["hyg_ief_ret20"] == pytest.approx(-0.03907942210365556, abs=1e-5)
+        assert tel["c059_credit20_pass"] is False
         assert tel["c059_rate20_pass"] is True
-        assert tel["c059_credit20_pass"] is True
-        assert tel["c059_macro_gate_pass"] is True
+        assert tel["c059_macro_gate_pass"] is False
 
         feats = hve.compute_point_in_time_features(data["QQQ"], vix, vix3m)
         assert feats["vix_backwardation"] is True
         for sym in ("SPY", "QQQ", "SMH"):
             f = hve.compute_point_in_time_features(data[sym], vix, vix3m)
             assert f["ret1"] <= -0.015
+
+        vet_c059 = hve.vet_proposed_trade(
+            "QQQ",
+            "LONG",
+            kill_count=0,
+            data_override=data,
+            vix_override=vix,
+            vix3m_override=vix3m,
+            enforce_c059_gate=True,
+        )
+        assert vet_c059["approved"] is False
+        assert vet_c059.get("veto_reason") == hve.C059_MACRO_CASCADE_VETO_TYPE
+
+        vet_raw = hve.vet_proposed_trade(
+            "QQQ",
+            "LONG",
+            kill_count=0,
+            data_override=data,
+            vix_override=vix,
+            vix3m_override=vix3m,
+            enforce_c059_gate=False,
+        )
+        assert vet_raw["approved"] is True
+
+        smh_feats = hve.compute_point_in_time_features(data["SMH"], vix, vix3m)
+        smh_eval = hve.evaluate_symbol_signals("SMH", smh_feats)
+        assert any(
+            s.get("signal_type") == "H1_CAPITULATION_LONG_1D" and s.get("action") == "LONG"
+            for s in smh_eval.get("signals") or []
+        )
+        assert smh_feats["vix_backwardation"] is True
+
+    def test_2024_08_08_macro_gate_reopens(self) -> None:
+        as_of = "2024-08-08"
+        data, vix, vix3m = _crisis_data("YEN_CARRY_2024", as_of)
+        tel = compute_credit_cascade_telemetry(
+            as_of_day=as_of,
+            hyg_override=data["HYG"],
+            ief_override=data["IEF"],
+            vix_override=vix,
+            allow_network=False,
+        )
+
+        assert float(vix.loc[as_of]) == pytest.approx(23.79, rel=1e-4)
+        assert tel["hyg_ief_ret20"] == pytest.approx(-0.01325817081004188, abs=1e-5)
+        assert tel["ief_ret20"] == pytest.approx(0.016042216358838957, abs=1e-5)
+        assert tel["c059_credit20_pass"] is True
+        assert tel["c059_rate20_pass"] is True
+        assert tel["c059_macro_gate_pass"] is True
 
         vet = hve.vet_proposed_trade(
             "QQQ",
@@ -259,6 +310,89 @@ class TestYENCarry2024VIXBackwardation:
             enforce_c059_gate=True,
         )
         assert vet["approved"] is True
-        ticket = vet.get("spy_hedge_ticket") or {}
-        assert ticket.get("eligible") is True
-        assert (ticket.get("spy_beta_60d") or 0) > 1.0
+
+
+class TestPostPanicStabilizationApprovesLong:
+    """Post-cascade stabilization windows: macro gate open + gated LONG + hedge ticket."""
+
+    def test_post_panic_stabilization_approves_long_and_hedge_ticket_2020_04_21(self) -> None:
+        as_of = "2020-04-21"
+        data, vix, vix3m = _crisis_data("COVID_2020", as_of)
+        tel = compute_credit_cascade_telemetry(
+            as_of_day=as_of,
+            hyg_override=data["HYG"],
+            ief_override=data["IEF"],
+            vix_override=vix,
+            allow_network=False,
+        )
+
+        assert float(vix.loc[as_of]) == pytest.approx(45.41, rel=1e-4)
+        assert float(vix3m.loc[as_of]) == pytest.approx(43.28, rel=1e-4)
+        assert tel["hyg_ief_ret20"] == pytest.approx(0.12514312733523592, rel=1e-5)
+        assert tel["ief_ret20"] == pytest.approx(0.015429282455412752, rel=1e-5)
+        assert tel["c059_credit20_pass"] is True
+        assert tel["c059_rate20_pass"] is True
+        assert tel["c059_macro_gate_pass"] is True
+
+        smh = hve.compute_point_in_time_features(data["SMH"], vix, vix3m)
+        qqq = hve.compute_point_in_time_features(data["QQQ"], vix, vix3m)
+        assert smh["ret1"] <= -0.015
+        assert qqq["ret1"] <= -0.015
+        assert smh["vix_backwardation"] is True
+        assert qqq["vix_backwardation"] is True
+
+        for symbol in ("SMH", "QQQ"):
+            vet = hve.vet_proposed_trade(
+                symbol,
+                "LONG",
+                kill_count=0,
+                data_override=data,
+                vix_override=vix,
+                vix3m_override=vix3m,
+                enforce_c059_gate=True,
+            )
+            assert vet["approved"] is True
+            assert vet["sizing"]["recommended_size"] > 0
+            ticket = vet.get("spy_hedge_ticket") or {}
+            assert ticket.get("eligible") is True
+            beta = ticket.get("spy_beta_60d")
+            assert beta is not None
+            if symbol == "SMH":
+                assert beta > 1.0
+            else:
+                assert beta == pytest.approx(0.973, abs=1e-3)
+
+    def test_rates_2022_04_26_pre_june_cascade_allows_spy_long(self) -> None:
+        as_of = "2022-04-26"
+        data, vix, vix3m = _crisis_data("RATES_2022", as_of)
+        tel = compute_credit_cascade_telemetry(
+            as_of_day=as_of,
+            hyg_override=data["HYG"],
+            ief_override=data["IEF"],
+            vix_override=vix,
+            allow_network=False,
+        )
+
+        assert float(vix.loc[as_of]) == pytest.approx(33.52, rel=1e-4)
+        assert float(vix3m.loc[as_of]) == pytest.approx(33.14, rel=1e-4)
+        assert tel["hyg_ief_ret20"] == pytest.approx(-0.008159200821321932, abs=1e-5)
+        assert tel["ief_ret20"] == pytest.approx(-0.020974416854777966, abs=1e-5)
+        assert tel["c059_credit20_pass"] is True
+        assert tel["c059_rate20_pass"] is True
+        assert tel["c059_macro_gate_pass"] is True
+
+        spy_feats = hve.compute_point_in_time_features(data["SPY"], vix, vix3m)
+        assert spy_feats["ret1"] <= -0.015
+        assert spy_feats["vix_backwardation"] is True
+
+        vet = hve.vet_proposed_trade(
+            "SPY",
+            "LONG",
+            kill_count=0,
+            data_override=data,
+            vix_override=vix,
+            vix3m_override=vix3m,
+            enforce_c059_gate=True,
+        )
+        assert vet["approved"] is True
+        assert vet["sizing"]["recommended_size"] > 0
