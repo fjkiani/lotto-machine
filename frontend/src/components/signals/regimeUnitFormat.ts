@@ -18,3 +18,9 @@ export function formatSizeFraction(val: number): string {
   if (!Number.isFinite(val)) return '—';
   return `${val.toFixed(2)}× base`;
 }
+
+/** Round-4/6 portfolio slot cap as percent of book (0.333333 → 33.3%). */
+export function formatSlotCapPercent(fraction: number): string {
+  if (!Number.isFinite(fraction)) return '—';
+  return `${(fraction * 100).toFixed(1)}%`;
+}

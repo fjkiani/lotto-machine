@@ -905,6 +905,8 @@ def evaluate_regime_edge(
     data_override: Optional[Dict[str, pd.DataFrame]] = None,
     vix_override: Optional[pd.Series] = None,
     vix3m_override: Optional[pd.Series] = None,
+    hyg_override: Optional[Union[pd.Series, pd.DataFrame]] = None,
+    ief_override: Optional[Union[pd.Series, pd.DataFrame]] = None,
     include_gemini_decision: bool = False,
 ) -> Dict[str, Any]:
     syms = list(symbols or DEFAULT_SYMBOLS)
@@ -974,6 +976,26 @@ def evaluate_regime_edge(
     }
     gemini = optional_gemini_conviction(payload, include_gemini_decision)
     payload["gemini_conviction"] = _attach_gemini_advisory_only(gemini, mechanical)
+
+    as_of_day: Optional[str] = None
+    for row in per_symbol:
+        feats = row.get("features") or {}
+        if feats.get("day"):
+            as_of_day = feats["day"]
+            break
+
+    from backend.app.signals.credit_cascade_monitor import compute_credit_cascade_telemetry
+
+    credit_allow_network = not (
+        data_override is not None and hyg_override is None and ief_override is None
+    )
+    payload["credit_rate_telemetry"] = compute_credit_cascade_telemetry(
+        as_of_day=as_of_day,
+        hyg_override=hyg_override,
+        ief_override=ief_override,
+        vix_override=vix_override,
+        allow_network=credit_allow_network,
+    )
     return payload
 
 
