@@ -4,6 +4,8 @@ import { RegimeGateBadge } from './RegimeGateBadge';
 import {
   formatPctPoints,
   formatReturnDecimal,
+  formatSizeFraction,
+  formatSlotCapPercent,
 } from './regimeUnitFormat';
 
 export { formatPctPoints } from './regimeUnitFormat';
@@ -45,6 +47,23 @@ interface PerSymbolRow {
   error?: string;
 }
 
+interface CreditRateTelemetry {
+  status?: string;
+  as_of_day?: string;
+  hyg_ief_ratio?: number | null;
+  hyg_ief_sma20?: number | null;
+  hyg_ief_below_sma20?: boolean | null;
+  hyg_ief_ret5?: number | null;
+  ief_ret5?: number | null;
+  vix?: number | null;
+  inverse_vix_scale?: number | null;
+  vol_scaled_slot_weight?: number | null;
+  flat_slot_weight?: number | null;
+  diagnostic_only?: boolean;
+  gating_status?: string;
+  unavailable_reason?: string;
+}
+
 interface RegimeEdgePayload {
   evaluated_at_utc?: string;
   per_symbol?: PerSymbolRow[];
@@ -52,6 +71,7 @@ interface RegimeEdgePayload {
   round3_verdict?: string;
   round4_headline?: string;
   prior_claim_correction?: string;
+  credit_rate_telemetry?: CreditRateTelemetry | null;
   offline?: boolean;
 }
 
@@ -553,6 +573,8 @@ export function HighVixRegimeStrip() {
           <Round5HoldoutSection audit={portfolio?.round5_holdout_audit} />
         </div>
 
+        <MacroCascadeTelemetryPillStrip telemetry={edge?.credit_rate_telemetry} />
+
         {edge?.per_symbol && edge.per_symbol.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {edge.per_symbol.map((row) => (
@@ -679,6 +701,86 @@ function SignalActionLabel({ action }: { action: string }) {
   return (
     <span className={`text-[10px] font-bold ${isLong ? 'text-emerald-400' : 'text-rose-400'}`}>
       {action}
+    </span>
+  );
+}
+
+function MacroCascadeTelemetryPillStrip({ telemetry }: { telemetry: CreditRateTelemetry | null | undefined }) {
+  if (!telemetry) return null;
+
+  if (telemetry.status === 'unavailable') {
+    return (
+      <div className="rounded-lg border border-zinc-500/30 bg-bg-primary/30 p-3">
+        <MotionTelemetryHeader />
+        <p className="text-[10px] font-mono text-zinc-400 mt-2">
+          Macro cascade telemetry unavailable
+          {telemetry.unavailable_reason ? ` — ${telemetry.unavailable_reason}` : ''}
+        </p>
+      </div>
+    );
+  }
+
+  const vsSma =
+    telemetry.hyg_ief_below_sma20 == null
+      ? 'n/a'
+      : telemetry.hyg_ief_below_sma20
+        ? 'below SMA20'
+        : 'above SMA20';
+  const ratio =
+    typeof telemetry.hyg_ief_ratio === 'number'
+      ? telemetry.hyg_ief_ratio.toFixed(4)
+      : '—';
+  const flat =
+    telemetry.flat_slot_weight != null
+      ? formatSlotCapPercent(telemetry.flat_slot_weight)
+      : formatSlotCapPercent(1 / 3);
+  const scaled =
+    typeof telemetry.vol_scaled_slot_weight === 'number'
+      ? formatSlotCapPercent(telemetry.vol_scaled_slot_weight)
+      : '—';
+  const invScale =
+    typeof telemetry.inverse_vix_scale === 'number'
+      ? formatSizeFraction(telemetry.inverse_vix_scale)
+      : '—';
+
+  return (
+    <div className="rounded-lg border border-indigo-500/25 bg-indigo-500/5 p-3 space-y-2">
+      <MotionTelemetryHeader />
+      <div className="flex flex-wrap gap-2">
+        <TelemetryPill
+          label="HYG/IEF"
+          value={`${ratio} · ${vsSma}`}
+        />
+        {typeof telemetry.hyg_ief_ret5 === 'number' && (
+          <TelemetryPill label="HYG/IEF 5d" value={formatReturnDecimal(telemetry.hyg_ief_ret5)} />
+        )}
+        {typeof telemetry.ief_ret5 === 'number' && (
+          <TelemetryPill label="IEF 5d" value={formatReturnDecimal(telemetry.ief_ret5)} />
+        )}
+        <TelemetryPill
+          label="Inv-VIX slot"
+          value={`22/VIX→${scaled} (scale ${invScale}, flat ${flat})`}
+        />
+      </div>
+      {telemetry.as_of_day && (
+        <p className="text-[9px] font-mono text-text-muted">as_of {telemetry.as_of_day}</p>
+      )}
+    </div>
+  );
+}
+
+function MotionTelemetryHeader() {
+  return (
+    <div className="text-[10px] uppercase tracking-widest text-indigo-300/90 font-bold">
+      Macro Cascade Telemetry (Diagnostic · Round-6 Pending)
+    </div>
+  );
+}
+
+function TelemetryPill({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-indigo-500/30 text-indigo-200 bg-bg-primary/40">
+      {label}: {value}
     </span>
   );
 }
