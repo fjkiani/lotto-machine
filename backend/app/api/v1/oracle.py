@@ -225,10 +225,11 @@ def _apply_regime_gate_to_oracle_response(
         "evidence_tier": vet.get("evidence_tier") or "VALIDATED_LEAD_OOS_PENDING",
     }
 
+    regime_veto_types = ("CRASH_SHORT_VETO", "H2_SHORT_RIP_KILLED_ROUND4")
     vetoed = (
         not vet.get("approved")
         or sizing.get("triple_kill")
-        or (veto or {}).get("veto_type") == "CRASH_SHORT_VETO"
+        or (veto or {}).get("veto_type") in regime_veto_types
     )
     if vetoed:
         payload["vetoed_original_action"] = action_up

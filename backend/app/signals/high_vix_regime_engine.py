@@ -22,17 +22,21 @@ logger = logging.getLogger(__name__)
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _ROUND3_SUMMARY = _REPO_ROOT / "artifacts" / "round3_summary.json"
 _ROUND4_SUMMARY = _REPO_ROOT / "artifacts" / "round4_summary.json"
+_GEMINI_OVERLAY_ROUND4 = _REPO_ROOT / "artifacts" / "gemini_clean_overlay_round4.json"
+
+GEMINI_GATING_POLICY = "ADVISORY_ONLY_NEVER_VETO_MECHANICAL_H1_H3"
 
 DEFAULT_SYMBOLS = ("SPY", "QQQ", "IWM", "DIA", "SMH", "XLF", "XLE", "TLT")
 VIX_SYMBOL = "^VIX"
 VIX3M_SYMBOL = "^VIX3M"
 
 ROUND4_H1_HYPOTHESIS = "H1_Capitulation_Long_1d"
+ROUND4_H2_HYPOTHESIS = "H2_HighVIX_Fade_1d"
 ROUND4_H3_HYPOTHESIS = "H3_HighVIX_MeanRev_1d"
 ROUND4_EVIDENCE_TIER_H3 = "HISTORICAL_CONDITIONAL_UNPROVEN_HOLM_0071"
 ROUND4_EVIDENCE_TIER_H1 = "HISTORICAL_CONDITIONAL_UNPROVEN_HOLM_0174"
 H3_MEANREV_RET1_LONG_THRESHOLD = -0.015
-H3_MEANREV_RET1_SHORT_EXPLORATORY = 0.010
+H2_SHORT_RIP_RET1_THRESHOLD = 0.015
 
 CAPITULATION_CANDIDATE = "B_matched_long_control"
 MEAN_REVERSION_CANDIDATE = "A_mean_reversion_proxy"
@@ -43,6 +47,7 @@ DEFAULT_BASE_SIZE = 0.5
 
 _round3_cache: Optional[Dict[str, Any]] = None
 _round4_cache: Optional[Dict[str, Any]] = None
+_gemini_overlay_cache: Optional[Dict[str, Any]] = None
 
 
 def coerce_round3_feature_returns(features: Dict[str, Any]) -> Dict[str, Any]:
@@ -109,14 +114,80 @@ def round4_empirical_card(hypothesis: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _load_gemini_overlay_round4() -> Dict[str, Any]:
+    global _gemini_overlay_cache
+    if _gemini_overlay_cache is not None:
+        return _gemini_overlay_cache
+    if not _GEMINI_OVERLAY_ROUND4.is_file():
+        logger.warning("gemini_clean_overlay_round4.json missing at %s", _GEMINI_OVERLAY_ROUND4)
+        _gemini_overlay_cache = {}
+        return _gemini_overlay_cache
+    with _GEMINI_OVERLAY_ROUND4.open(encoding="utf-8") as fh:
+        _gemini_overlay_cache = json.load(fh)
+    return _gemini_overlay_cache
+
+
+def _tier_overlay_audit_row(tier_key: str, tier_block: Dict[str, Any]) -> Dict[str, Any]:
+    oos = tier_block.get("oos") or {}
+    passive = oos.get("passive_take_all_oos") or {}
+    filtered = oos.get("gemini_filtered_oos") or {}
+    latency = oos.get("latency_ms") or {}
+    return {
+        "tier": tier_key,
+        "n_live_calls": tier_block.get("n_prompts"),
+        "http_errors": tier_block.get("http_errors"),
+        "oos_verdict": oos.get("verdict"),
+        "passive_stress_exp_pct": passive.get("stress_exp_pct"),
+        "gemini_filtered_stress_exp_pct": filtered.get("stress_exp_pct"),
+        "passive_n_trades": passive.get("n_trades"),
+        "gemini_filtered_n_trades": filtered.get("n_trades"),
+        "p50_ms": latency.get("p50_ms"),
+        "p95_ms": latency.get("p95_ms"),
+    }
+
+
+def build_gemini_overlay_audit() -> Dict[str, Any]:
+    """Verified Round-4 Gemini overlay receipt — advisory only, never gates H1/H3 mechanical paths."""
+    overlay = _load_gemini_overlay_round4()
+    if not overlay:
+        return {
+            "error": "gemini_clean_overlay_round4.json unavailable",
+            "gating_policy": GEMINI_GATING_POLICY,
+        }
+
+    tier_specs = (
+        ("tier1_decision", overlay.get("tier1_decision") or {}),
+        ("tier2_flash", overlay.get("tier2_flash") or {}),
+        ("tier3_hydrogen_B_only", overlay.get("tier3_hydrogen_B_only") or {}),
+    )
+    tiers = [_tier_overlay_audit_row(name, block) for name, block in tier_specs if block]
+    n_total = sum(int((block or {}).get("n_prompts") or 0) for _, block in tier_specs)
+    http_errors = sum(int((block or {}).get("http_errors") or 0) for _, block in tier_specs)
+    tier1_latency = ((overlay.get("tier1_decision") or {}).get("oos") or {}).get("latency_ms") or {}
+
+    return {
+        "overall_verdict": overlay.get("overall_verdict"),
+        "leaked_prompts": overlay.get("leaked_prompts", 0),
+        "n_total_live_calls": n_total,
+        "http_errors": http_errors,
+        "p50_ms": tier1_latency.get("p50_ms"),
+        "gating_policy": GEMINI_GATING_POLICY,
+        "tiers": tiers,
+        "round4_source": str(_GEMINI_OVERLAY_ROUND4.relative_to(_REPO_ROOT)),
+        "generated_at_utc": overlay.get("generated_at_utc"),
+    }
+
+
 def load_regime_portfolio_payload() -> Dict[str, Any]:
     """Structured Round-4 portfolio benchmark payload for GET /oracle/regime-portfolio."""
     data = _load_round4_summary()
+    gemini_overlay_audit = build_gemini_overlay_audit()
     if not data:
         return {
             "error": "round4_summary.json unavailable",
             "primary_scores": [],
             "portfolio_scores": [],
+            "gemini_overlay_audit": gemini_overlay_audit,
         }
 
     attestation = (data.get("artifacts") or {}).get("freeze_attestation.json") or {}
@@ -144,6 +215,7 @@ def load_regime_portfolio_payload() -> Dict[str, Any]:
             "Round-4 hypotheses are UNPROVEN at m=3 Holm; portfolio metrics are "
             "historical conditional replay — not live P&L or PROVEN edge."
         ),
+        "gemini_overlay_audit": gemini_overlay_audit,
     }
 
 
@@ -330,12 +402,11 @@ def _vix3m_series_from_fetch() -> Optional[pd.Series]:
         return None
 
 
-def evaluate_symbol_signals(
+def _signals_and_vetoes(
     symbol: str,
     features: Dict[str, Any],
-) -> Dict[str, Any]:
-    """Evaluate regime signals and vetoes for one symbol."""
-    features = coerce_round3_feature_returns(features)
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Mechanical high-VIX signals + symbol-level veto registry (fail-closed on ^VIX3M)."""
     regime = features.get("regime")
     vix = features.get("vix")
     ret1 = features.get("ret1")
@@ -356,31 +427,51 @@ def evaluate_symbol_signals(
         backwardation_ok = vix_backwardation is True
         backwardation_unverified = vix3m is None and vix_backwardation is None
 
-        if capitulation_core and (backwardation_ok or backwardation_unverified):
+        if capitulation_core and backwardation_ok:
             card_r4 = round4_empirical_card(ROUND4_H1_HYPOTHESIS)
             card_1d = card_r4 or round3_empirical_card(CAPITULATION_CANDIDATE, "HIGH", "1d")
             card_5d = round3_empirical_card(CAPITULATION_CANDIDATE, "HIGH", "5d")
-            sig: Dict[str, Any] = {
-                "signal_type": "H1_CAPITULATION_LONG_1D",
-                "legacy_signal_type": "CAPITULATION_SNAPBACK_LONG",
-                "symbol": symbol,
-                "action": "LONG",
-                "hold_horizons_days": [1],
-                "entry_style": "next_open",
-                "conditions": {
-                    "vix_gt": 22,
-                    "vix_backwardation": backwardation_ok,
-                    "sma20_lt_sma50": True,
-                    "ret5_lt": 0,
-                    "ret1_lt": 0,
-                },
-                "empirical_card_1d": card_1d,
-                "empirical_card_5d": card_5d,
-            }
-            if backwardation_unverified:
-                sig["backwardation_unverified"] = True
-                sig["notes"] = ["^VIX3M unavailable — backwardation gate not enforced"]
-            signals.append(sig)
+            signals.append(
+                {
+                    "signal_type": "H1_CAPITULATION_LONG_1D",
+                    "legacy_signal_type": "CAPITULATION_SNAPBACK_LONG",
+                    "symbol": symbol,
+                    "action": "LONG",
+                    "hold_horizons_days": [1],
+                    "entry_style": "next_open",
+                    "conditions": {
+                        "vix_gt": 22,
+                        "vix_backwardation": True,
+                        "sma20_lt_sma50": True,
+                        "ret5_lt": 0,
+                        "ret1_lt": 0,
+                    },
+                    "empirical_card_1d": card_1d,
+                    "empirical_card_5d": card_5d,
+                }
+            )
+        elif capitulation_core and backwardation_unverified:
+            card_1d = round3_empirical_card(CAPITULATION_CANDIDATE, "HIGH", "1d")
+            card_5d = round3_empirical_card(CAPITULATION_CANDIDATE, "HIGH", "5d")
+            signals.append(
+                {
+                    "signal_type": "CAPITULATION_SNAPBACK_LONG",
+                    "symbol": symbol,
+                    "action": "LONG",
+                    "hold_horizons_days": [1, 5],
+                    "entry_style": "next_open",
+                    "backwardation_unverified": True,
+                    "notes": ["^VIX3M unavailable — Round-4 H1 withheld; Round-3 legacy card only"],
+                    "conditions": {
+                        "vix_gt": 22,
+                        "sma20_lt_sma50": True,
+                        "ret5_lt": 0,
+                        "ret1_lt": 0,
+                    },
+                    "empirical_card_1d": card_1d,
+                    "empirical_card_5d": card_5d,
+                }
+            )
 
         if ret1 is not None and ret1 <= H3_MEANREV_RET1_LONG_THRESHOLD:
             card = round4_empirical_card(ROUND4_H3_HYPOTHESIS) or round3_empirical_card(
@@ -402,24 +493,33 @@ def evaluate_symbol_signals(
                     "empirical_card_1d": card,
                 }
             )
-        elif ret1 is not None and ret1 >= H3_MEANREV_RET1_SHORT_EXPLORATORY:
-            card = round3_empirical_card(MEAN_REVERSION_CANDIDATE, "HIGH", "1d")
-            signals.append(
+
+        if ret1 is not None and ret1 >= H2_SHORT_RIP_RET1_THRESHOLD:
+            h2_card = round4_empirical_card(ROUND4_H2_HYPOTHESIS)
+            vetoes.append(
                 {
-                    "signal_type": "HIGH_VIX_MEAN_REVERSION_1D",
-                    "symbol": symbol,
-                    "action": "SHORT",
-                    "hold_horizons_days": [1],
-                    "entry_style": "next_open",
-                    "exploratory_unfrozen": True,
-                    "conditions": {
-                        "vix_gt": 22,
-                        "ret1_gte": H3_MEANREV_RET1_SHORT_EXPLORATORY,
-                        "fade_prior_move": True,
-                    },
-                    "empirical_card_1d": card,
+                    "veto": True,
+                    "veto_type": "H2_SHORT_RIP_KILLED_ROUND4",
+                    "blocked_action": "SHORT",
+                    "reason": (
+                        "Shorting High-VIX +1.5% 1d rips lost -0.2586% @ 1xSTRESS (PF 0.87) "
+                        "in Round-4 OOS — killed hypothesis H2_HighVIX_Fade_1d."
+                    ),
+                    "empirical_card_1d": h2_card,
                 }
             )
+
+    return signals, vetoes
+
+
+def evaluate_symbol_signals(
+    symbol: str,
+    features: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Evaluate regime signals and vetoes for one symbol."""
+    features = coerce_round3_feature_returns(features)
+    regime = features.get("regime")
+    signals, vetoes = _signals_and_vetoes(symbol, features)
 
     out = {
         "symbol": symbol,
@@ -433,6 +533,45 @@ def evaluate_symbol_signals(
         out["abstain_reason"] = f"regime={regime}; high-VIX edges require VIX>22 (HIGH)"
 
     return out
+
+
+def h2_short_rip_veto(
+    features: Dict[str, Any],
+    proposed_action: str,
+) -> Optional[Dict[str, Any]]:
+    """Veto shorting +1.5% 1d rips in High VIX (Round-4 killed H2)."""
+    features = coerce_round3_feature_returns(features)
+    action = (proposed_action or "").strip().upper()
+    if action != "SHORT":
+        return None
+    vix = features.get("vix")
+    ret1 = features.get("ret1")
+    if vix is None or vix <= 22 or ret1 is None or ret1 < H2_SHORT_RIP_RET1_THRESHOLD:
+        return None
+    h2_card = round4_empirical_card(ROUND4_H2_HYPOTHESIS)
+    return {
+        "veto": True,
+        "veto_type": "H2_SHORT_RIP_KILLED_ROUND4",
+        "blocked_action": "SHORT",
+        "reason": (
+            "Shorting High-VIX +1.5% 1d rips lost -0.2586% @ 1xSTRESS (PF 0.87) in Round-4 OOS — "
+            "killed hypothesis H2_HighVIX_Fade_1d."
+        ),
+        "regime": features.get("regime"),
+        "empirical_card_1d": h2_card,
+        "overridable": False,
+    }
+
+
+def resolve_proposed_trade_veto(
+    features: Dict[str, Any],
+    proposed_action: str,
+) -> Optional[Dict[str, Any]]:
+    """Single veto for vet_proposed_trade — H2 rip block before crash-short panic block."""
+    rip = h2_short_rip_veto(features, proposed_action)
+    if rip is not None:
+        return rip
+    return crash_short_veto(features, proposed_action)
 
 
 def crash_short_veto(
@@ -485,6 +624,36 @@ def _anonymize_for_gemini(payload: Dict[str, Any]) -> Dict[str, Any]:
     return _scrub(clean)
 
 
+def _llm_action_from_gemini_answers(answers: Dict[str, Any]) -> Optional[str]:
+    """Normalize Gemini decision API action for overlay audit (SELL / NO_TRADE semantics)."""
+    action_block = answers.get("action")
+    if not isinstance(action_block, dict):
+        return None
+    raw = str(action_block.get("choice") or "").strip().upper()
+    if raw == "SHORT":
+        return "SELL"
+    if raw == "WATCH":
+        return "NO_TRADE"
+    if raw in ("LONG", "SELL", "NO_TRADE"):
+        return raw
+    return raw or None
+
+
+def _attach_gemini_advisory_only(
+    gemini: Optional[Dict[str, Any]],
+    mechanical: Optional[Dict[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    if gemini is None:
+        return None
+    out = dict(gemini)
+    out["advisory_only"] = True
+    out["gating_policy"] = GEMINI_GATING_POLICY
+    out["may_alter_mechanical_gates"] = False
+    if mechanical is not None:
+        out["mechanical_snapshot"] = mechanical
+    return out
+
+
 def optional_gemini_conviction(
     context: Dict[str, Any],
     include: bool,
@@ -494,24 +663,28 @@ def optional_gemini_conviction(
     try:
         from backend.app.graph.llm_client import gemini_decide, provider_configured
     except ImportError:
-        return {"error": "llm_client unavailable", "configured": False}
+        return _attach_gemini_advisory_only(
+            {"error": "llm_client unavailable", "configured": False, "advisory_only": True}
+        )
 
     if not provider_configured("gemini"):
-        return {"configured": False, "advisory_only": True}
+        return _attach_gemini_advisory_only({"configured": False, "advisory_only": True})
 
     anon = _anonymize_for_gemini(context)
     result = gemini_decide(anon)
     answers = result.get("answers") or {}
     conviction = answers.get("conviction") or {}
-    return {
+    base = {
         "configured": True,
         "advisory_only": True,
         "model": result.get("model"),
+        "llm_action": _llm_action_from_gemini_answers(answers),
         "conviction_score": conviction.get("score"),
         "conviction_confidence": conviction.get("confidence"),
         "latency_ms": result.get("latency_ms"),
         "error": result.get("error"),
     }
+    return _attach_gemini_advisory_only(base)
 
 
 def evaluate_regime_edge(
@@ -570,7 +743,14 @@ def evaluate_regime_edge(
             "Round-4 frozen H1/H3 rules are HISTORICAL_CONDITIONAL_UNPROVEN — not PROVEN edge."
         ),
     }
-    payload["gemini_conviction"] = optional_gemini_conviction(payload, include_gemini_decision)
+    mechanical = {
+        "per_symbol_signals": [
+            {"symbol": row.get("symbol"), "signals": list(row.get("signals") or [])}
+            for row in per_symbol
+        ],
+    }
+    gemini = optional_gemini_conviction(payload, include_gemini_decision)
+    payload["gemini_conviction"] = _attach_gemini_advisory_only(gemini, mechanical)
     return payload
 
 
@@ -580,6 +760,7 @@ def vet_proposed_trade(
     kill_count: int = 0,
     data_override: Optional[Dict[str, pd.DataFrame]] = None,
     vix_override: Optional[pd.Series] = None,
+    vix3m_override: Optional[pd.Series] = None,
     include_gemini_decision: bool = False,
 ) -> Dict[str, Any]:
     sym = (symbol or "SPY").upper()
@@ -602,13 +783,14 @@ def vet_proposed_trade(
             }
 
     vix_series = vix_override
-    vix3m_series = None
     if vix_series is None and not data_override:
         try:
             vix_series = _vix_series_from_fetch()
         except Exception:
             vix_series = None
-    if not data_override:
+
+    vix3m_series = vix3m_override
+    if vix3m_series is None and not data_override:
         vix3m_series = _vix3m_series_from_fetch()
 
     features = compute_point_in_time_features(
@@ -616,7 +798,7 @@ def vet_proposed_trade(
         vix_close_by_day=vix_series,
         vix3m_close_by_day=vix3m_series,
     )
-    veto = crash_short_veto(features, proposed_action)
+    veto = resolve_proposed_trade_veto(features, proposed_action)
     sizing = apply_triple_kill_sizing(kill_count)
 
     approved = sizing["no_trade"] is False and veto is None
@@ -640,8 +822,16 @@ def vet_proposed_trade(
         "signals": sym_eval.get("signals"),
         "approved": approved,
     }
+    mechanical = {
+        "approved": approved,
+        "veto": veto,
+        "sizing": dict(sizing),
+        "active_signals": list(sym_eval.get("signals") or []),
+    }
     gemini = optional_gemini_conviction(context, include_gemini_decision)
+    gemini = _attach_gemini_advisory_only(gemini, mechanical)
 
+    # Hard lock: LLM overlay is advisory — never mutates mechanical approve/veto/sizing/signals.
     return {
         "symbol": sym,
         "proposed_action": (proposed_action or "").upper(),

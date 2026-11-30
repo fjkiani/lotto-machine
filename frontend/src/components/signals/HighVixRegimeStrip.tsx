@@ -72,12 +72,31 @@ interface PrimaryScoreRow {
   verdict?: string;
 }
 
+interface GeminiOverlayTierRow {
+  tier?: string;
+  n_live_calls?: number;
+  passive_stress_exp_pct?: number;
+  gemini_filtered_stress_exp_pct?: number;
+  p50_ms?: number;
+}
+
+interface GeminiOverlayAudit {
+  overall_verdict?: string;
+  leaked_prompts?: number;
+  n_total_live_calls?: number;
+  http_errors?: number;
+  p50_ms?: number;
+  gating_policy?: string;
+  tiers?: GeminiOverlayTierRow[];
+}
+
 interface RegimePortfolioPayload {
   portfolio_scores?: PortfolioScoreRow[];
   primary_scores?: PrimaryScoreRow[];
   honesty_caveats?: { scope_note?: string; holdout_reason?: string };
   evidence_disclaimer?: string;
   freeze_sha256?: string;
+  gemini_overlay_audit?: GeminiOverlayAudit;
 }
 
 interface RegimeCheckResult {
@@ -244,6 +263,59 @@ function Round4PortfolioTable({ data }: { data: RegimePortfolioPayload | null })
   );
 }
 
+function GeminiOverlayAuditCallout({ audit }: { audit: GeminiOverlayAudit | undefined }) {
+  if (!audit?.overall_verdict) {
+    return null;
+  }
+  const tier1 = audit.tiers?.find((t) => t.tier === 'tier1_decision');
+  const passiveStress = tier1?.passive_stress_exp_pct;
+  const geminiStress = tier1?.gemini_filtered_stress_exp_pct;
+  const p50 = audit.p50_ms ?? tier1?.p50_ms;
+
+  return (
+    <div className="mt-3 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3 space-y-2">
+      <div className="text-[10px] uppercase tracking-widest text-violet-300/90 font-bold">
+        LLM overlay audit (Round-4 receipt)
+      </div>
+      <p className="text-[10px] font-mono text-text-muted leading-relaxed">
+        <span className="text-violet-200">{audit.overall_verdict}</span>
+        {' · '}
+        {audit.n_total_live_calls ?? '—'} verified live calls
+        {typeof audit.leaked_prompts === 'number' && (
+          <>
+            {' · '}
+            leaked prompts {audit.leaked_prompts}
+          </>
+        )}
+        {typeof audit.http_errors === 'number' && (
+          <>
+            {' · '}
+            HTTP errors {audit.http_errors}
+          </>
+        )}
+      </p>
+      {typeof passiveStress === 'number' && typeof geminiStress === 'number' && (
+        <p className="text-[10px] font-mono text-text-primary">
+          Passive OOS{' '}
+          <span className="text-emerald-400">{formatPctPoints(passiveStress)}</span>
+          {' vs '}
+          Gemini-filtered{' '}
+          <span className="text-rose-400">{formatPctPoints(geminiStress)}</span>
+          {' @ 1×STRESS (tier-1 decision) — no incremental edge; mechanical H1/H3 unchanged.'}
+        </p>
+      )}
+      <p className="text-[9px] font-mono text-text-muted">
+        {typeof p50 === 'number' && <>p50 latency {p50}ms · </>}
+        Policy:{' '}
+        <span className="text-amber-300/90">
+          {audit.gating_policy ?? 'ADVISORY_ONLY_NEVER_VETO_MECHANICAL_H1_H3'}
+        </span>
+        {' — LLM commentary only; never vetoes capitulation entries.'}
+      </p>
+    </div>
+  );
+}
+
 export function HighVixRegimeStrip() {
   const [edge, setEdge] = useState<RegimeEdgePayload | null>(null);
   const [portfolio, setPortfolio] = useState<RegimePortfolioPayload | null>(null);
@@ -357,6 +429,7 @@ export function HighVixRegimeStrip() {
             Round-4 $100k 3-slot portfolio (historical conditional)
           </div>
           <Round4PortfolioTable data={portfolio} />
+          <GeminiOverlayAuditCallout audit={portfolio?.gemini_overlay_audit} />
         </div>
 
         {edge?.per_symbol && edge.per_symbol.length > 0 && (
