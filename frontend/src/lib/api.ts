@@ -415,5 +415,6 @@ export const oracleApi = {
     proposed_action: string;
     kill_count: number;
     include_gemini_decision?: boolean;
+    enforce_c059_gate?: boolean;
   }) => api.post('/oracle/regime-check', body, 30_000),
 };

@@ -405,3 +405,131 @@ def test_regime_edge_http_credit_rate_telemetry_contract(monkeypatch):
     assert tel.get("ief_ret5") is not None
     assert tel.get("vol_scaled_slot_weight") is not None
     assert tel["vol_scaled_slot_weight"] == pytest.approx(0.333333 * (22.0 / 70.0), rel=1e-5)
+
+
+def _high_vix_capitulation_bars():
+    bars = _synthetic_bars(last_ret=-0.02, penult_ret=-0.01)
+    vix = _vix_series_for_dates(bars, 28.0)
+    vix3m = pd.Series({d: 24.0 for d in vix.index})
+    return bars, vix, vix3m
+
+
+def test_regime_check_http_enforce_c059_blocks_xbi_buy(monkeypatch):
+    from backend.app.api.v1 import oracle as oracle_mod
+    from backend.app.signals import credit_cascade_monitor as ccm
+
+    bars, vix, vix3m = _high_vix_capitulation_bars()
+    credit_fail = {
+        "status": "ok",
+        "c059_credit20_pass": False,
+        "c059_rate20_pass": False,
+        "c059_macro_gate_pass": False,
+        "gating_status": GATING_STATUS_ROUND6_SEALED,
+    }
+
+    monkeypatch.setattr(hve, "_fetch_yfinance_history", lambda _s, period="6mo": bars)
+    monkeypatch.setattr(hve, "_vix_series_from_fetch", lambda: vix)
+    monkeypatch.setattr(hve, "_vix3m_series_from_fetch", lambda: vix3m)
+    monkeypatch.setattr(ccm, "compute_credit_cascade_telemetry", lambda **_k: credit_fail)
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+
+    blocked = client.post(
+        "/api/v1/oracle/regime-check",
+        json={
+            "symbol": "XBI",
+            "proposed_action": "BUY",
+            "kill_count": 0,
+            "enforce_c059_gate": True,
+        },
+    )
+    assert blocked.status_code == 200
+    body = blocked.json()
+    assert body["approved"] is False
+    assert body["veto_reason"] == hve.C059_MACRO_CASCADE_VETO_TYPE
+    assert body["sizing"]["recommended_size"] == 0.0
+    assert body["c059_macro_gate"]["status"] == "C059_MACRO_CASCADE_VETO"
+    assert body["c059_macro_gate"]["enforced"] is True
+
+    relaxed = client.post(
+        "/api/v1/oracle/regime-check",
+        json={
+            "symbol": "XBI",
+            "proposed_action": "BUY",
+            "kill_count": 0,
+            "enforce_c059_gate": False,
+        },
+    )
+    assert relaxed.status_code == 200
+    relaxed_body = relaxed.json()
+    assert relaxed_body["approved"] is True
+    assert relaxed_body.get("veto") is None
+    assert relaxed_body["c059_macro_gate"]["c059_macro_gate_pass"] is False
+    assert relaxed_body["c059_macro_gate"]["enforced"] is False
+    assert "credit_rate_telemetry" in relaxed_body
+
+
+def _high_vix_capitulation_bars():
+    bars = _synthetic_bars(last_ret=-0.02, penult_ret=-0.01)
+    vix = _vix_series_for_dates(bars, 28.0)
+    vix3m = pd.Series({d: 24.0 for d in vix.index})
+    return bars, vix, vix3m
+
+
+def test_regime_check_http_enforce_c059_blocks_xbi_buy(monkeypatch):
+    from backend.app.api.v1 import oracle as oracle_mod
+    from backend.app.signals import credit_cascade_monitor as ccm
+
+    bars, vix, vix3m = _high_vix_capitulation_bars()
+    credit_fail = {
+        "status": "ok",
+        "c059_credit20_pass": False,
+        "c059_rate20_pass": False,
+        "c059_macro_gate_pass": False,
+        "gating_status": GATING_STATUS_ROUND6_SEALED,
+    }
+
+    monkeypatch.setattr(hve, "_fetch_yfinance_history", lambda _s, period="6mo": bars)
+    monkeypatch.setattr(hve, "_vix_series_from_fetch", lambda: vix)
+    monkeypatch.setattr(hve, "_vix3m_series_from_fetch", lambda: vix3m)
+    monkeypatch.setattr(ccm, "compute_credit_cascade_telemetry", lambda **_k: credit_fail)
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+
+    blocked = client.post(
+        "/api/v1/oracle/regime-check",
+        json={
+            "symbol": "XBI",
+            "proposed_action": "BUY",
+            "kill_count": 0,
+            "enforce_c059_gate": True,
+        },
+    )
+    assert blocked.status_code == 200
+    body = blocked.json()
+    assert body["approved"] is False
+    assert body["veto_reason"] == hve.C059_MACRO_CASCADE_VETO_TYPE
+    assert body["sizing"]["recommended_size"] == 0.0
+    assert body["c059_macro_gate"]["status"] == "C059_MACRO_CASCADE_VETO"
+    assert body["c059_macro_gate"]["enforced"] is True
+
+    relaxed = client.post(
+        "/api/v1/oracle/regime-check",
+        json={
+            "symbol": "XBI",
+            "proposed_action": "BUY",
+            "kill_count": 0,
+            "enforce_c059_gate": False,
+        },
+    )
+    assert relaxed.status_code == 200
+    relaxed_body = relaxed.json()
+    assert relaxed_body["approved"] is True
+    assert relaxed_body.get("veto") is None
+    assert relaxed_body["c059_macro_gate"]["c059_macro_gate_pass"] is False
+    assert relaxed_body["c059_macro_gate"]["enforced"] is False
+    assert "credit_rate_telemetry" in relaxed_body
