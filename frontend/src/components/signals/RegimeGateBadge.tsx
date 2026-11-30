@@ -1,5 +1,7 @@
 /** Regime gate overlay from POST /oracle/analyze (high-VIX engine). */
 
+import { formatSizeFraction } from './regimeUnitFormat';
+
 export interface RegimeGate {
   approved?: boolean;
   veto?: { veto_type?: string; reason?: string } | null;
@@ -53,7 +55,7 @@ export function RegimeGateBadge({
         {triple && <span className="text-rose-300">triple_kill</span>}
         {noTrade && <span className="text-rose-300">no_trade</span>}
         {typeof size === 'number' && (
-          <span>size: {size.toFixed(3)}</span>
+          <span>size: {formatSizeFraction(size)}</span>
         )}
         {regimeGate.evidence_tier && (
           <span className="text-text-muted">tier: {regimeGate.evidence_tier}</span>

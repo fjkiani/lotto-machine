@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { oracleApi } from '../../lib/api';
 import { RegimeGateBadge } from './RegimeGateBadge';
+import {
+  formatPctPoints,
+  formatReturnDecimal,
+} from './regimeUnitFormat';
+
+export { formatPctPoints } from './regimeUnitFormat';
 
 type VixRegime = 'LOW' | 'MID' | 'HIGH' | 'MISSING' | string;
 
@@ -8,7 +14,10 @@ interface EmpiricalCard {
   evidence_tier?: string;
   pf?: number | null;
   p_hac?: number | null;
+  exp_pct?: number | null;
   stress_exp_pct?: number | null;
+  double_stress_exp_pct?: number | null;
+  stress_day_jackknife_min_exp_pct?: number | null;
   day_jackknife_min_exp_pct?: number | null;
   horizon?: string;
 }
@@ -22,7 +31,12 @@ interface RegimeSignal {
 
 interface PerSymbolRow {
   symbol: string;
-  features?: { regime?: VixRegime; vix?: number | null };
+  features?: {
+    regime?: VixRegime;
+    vix?: number | null;
+    ret1?: number | null;
+    ret5?: number | null;
+  };
   signals?: RegimeSignal[];
   abstain_reason?: string | null;
   error?: string;
@@ -67,19 +81,30 @@ function regimePill(regime: VixRegime | undefined) {
 
 function EmpiricalMetrics({ card }: { card: EmpiricalCard | null | undefined }) {
   if (!card) return null;
-  const stress = card.stress_exp_pct;
   return (
     <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono text-text-muted">
       {card.evidence_tier && (
         <div className="col-span-2 sm:col-span-4 text-amber-400/90">{card.evidence_tier}</div>
       )}
-      {typeof stress === 'number' && (
-        <AudioMetric label="1×STRESS" value={`${(stress * 100).toFixed(2)}%`} />
+      {typeof card.exp_pct === 'number' && (
+        <AudioMetric label="exp" value={formatPctPoints(card.exp_pct)} />
+      )}
+      {typeof card.stress_exp_pct === 'number' && (
+        <AudioMetric label="1×STRESS" value={formatPctPoints(card.stress_exp_pct)} />
+      )}
+      {typeof card.double_stress_exp_pct === 'number' && (
+        <AudioMetric label="2×STRESS" value={formatPctPoints(card.double_stress_exp_pct)} />
       )}
       {typeof card.pf === 'number' && <AudioMetric label="PF" value={card.pf.toFixed(2)} />}
       {typeof card.p_hac === 'number' && <AudioMetric label="p_hac" value={card.p_hac.toFixed(3)} />}
       {typeof card.day_jackknife_min_exp_pct === 'number' && (
-        <AudioMetric label="DayJK Min" value={`${(card.day_jackknife_min_exp_pct * 100).toFixed(2)}%`} />
+        <AudioMetric label="DayJK Min" value={formatPctPoints(card.day_jackknife_min_exp_pct)} />
+      )}
+      {typeof card.stress_day_jackknife_min_exp_pct === 'number' && (
+        <AudioMetric
+          label="DayJK Min (1×STRESS)"
+          value={formatPctPoints(card.stress_day_jackknife_min_exp_pct)}
+        />
       )}
     </div>
   );
@@ -203,6 +228,16 @@ export function HighVixRegimeStrip() {
                 {typeof row.features?.vix === 'number' && (
                   <div className="text-[10px] font-mono text-text-muted">
                     VIX≈{row.features.vix.toFixed(2)}
+                  </div>
+                )}
+                {(typeof row.features?.ret1 === 'number' || typeof row.features?.ret5 === 'number') && (
+                  <div className="text-[10px] font-mono text-text-muted flex gap-3">
+                    {typeof row.features.ret1 === 'number' && (
+                      <span>ret1 {formatReturnDecimal(row.features.ret1)}</span>
+                    )}
+                    {typeof row.features.ret5 === 'number' && (
+                      <span>ret5 {formatReturnDecimal(row.features.ret5)}</span>
+                    )}
                   </div>
                 )}
                 {row.error && (
