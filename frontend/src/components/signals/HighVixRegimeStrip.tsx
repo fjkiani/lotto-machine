@@ -34,6 +34,9 @@ interface PerSymbolRow {
   features?: {
     regime?: VixRegime;
     vix?: number | null;
+    vix3m?: number | null;
+    vix_term_ratio?: number | null;
+    vix_backwardation?: boolean | null;
     ret1?: number | null;
     ret5?: number | null;
   };
@@ -46,8 +49,35 @@ interface RegimeEdgePayload {
   evaluated_at_utc?: string;
   per_symbol?: PerSymbolRow[];
   round3_verdict?: string;
+  round4_headline?: string;
   prior_claim_correction?: string;
   offline?: boolean;
+}
+
+interface PortfolioScoreRow {
+  hypothesis: string;
+  cost_multiple: number;
+  cash_mode: string;
+  total_return_pct?: number;
+  cagr_pct?: number;
+  sharpe?: number;
+  sortino?: number;
+  max_dd_pct?: number;
+  time_in_market_pct?: number;
+}
+
+interface PrimaryScoreRow {
+  hypothesis: string;
+  p_holm?: number;
+  verdict?: string;
+}
+
+interface RegimePortfolioPayload {
+  portfolio_scores?: PortfolioScoreRow[];
+  primary_scores?: PrimaryScoreRow[];
+  honesty_caveats?: { scope_note?: string; holdout_reason?: string };
+  evidence_disclaimer?: string;
+  freeze_sha256?: string;
 }
 
 interface RegimeCheckResult {
@@ -62,6 +92,32 @@ interface RegimeCheckResult {
   };
   reasons?: string[];
   error?: string;
+}
+
+function backwardationPill(
+  ratio: number | null | undefined,
+  backwardation: boolean | null | undefined,
+) {
+  if (ratio == null || !Number.isFinite(ratio)) {
+    return (
+      <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-zinc-500/30 text-zinc-400">
+        VIX/VIX3M n/a
+      </span>
+    );
+  }
+  const back = backwardation === true;
+  return (
+    <span
+      className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
+        back
+          ? 'border-rose-500/40 text-rose-300 bg-rose-500/10'
+          : 'border-emerald-500/40 text-emerald-300 bg-emerald-500/10'
+      }`}
+      title="Round-4 H1 requires backwardation (VIX/VIX3M > 1.0)"
+    >
+      VIX/VIX3M {ratio.toFixed(2)} {back ? 'BACKWARDATION' : 'contango'}
+    </span>
+  );
 }
 
 function regimePill(regime: VixRegime | undefined) {
@@ -119,8 +175,78 @@ function AudioMetric({ label, value }: { label: string; value: string }) {
   );
 }
 
+function portfolioRow(
+  rows: PortfolioScoreRow[] | undefined,
+  hypothesis: string,
+  cash: string,
+  cost = 1,
+): PortfolioScoreRow | undefined {
+  return rows?.find(
+    (r) => r.hypothesis === hypothesis && r.cash_mode === cash && r.cost_multiple === cost,
+  );
+}
+
+function Round4PortfolioTable({ data }: { data: RegimePortfolioPayload | null }) {
+  if (!data?.portfolio_scores?.length) {
+    return (
+      <p className="text-[10px] text-text-muted font-mono border border-border-subtle rounded-lg p-3">
+        Round-4 portfolio benchmarks unavailable.
+      </p>
+    );
+  }
+  const scores = data.portfolio_scores;
+  const h3Holm = data.primary_scores?.find((p) => p.hypothesis === 'H3_HighVIX_MeanRev_1d')?.p_holm;
+  const h1Holm = data.primary_scores?.find((p) => p.hypothesis === 'H1_Capitulation_Long_1d')?.p_holm;
+
+  const rows: { label: string; row?: PortfolioScoreRow; holm?: number }[] = [
+    { label: 'H3 + BIL (1×STRESS)', row: portfolioRow(scores, 'H3_HighVIX_MeanRev_1d', 'BIL', 1), holm: h3Holm },
+    { label: 'H1 + BIL (1×STRESS)', row: portfolioRow(scores, 'H1_Capitulation_Long_1d', 'BIL', 1), holm: h1Holm },
+    { label: 'H3 cash ZERO (1×)', row: portfolioRow(scores, 'H3_HighVIX_MeanRev_1d', 'ZERO', 1) },
+    { label: 'H1 cash ZERO (1×)', row: portfolioRow(scores, 'H1_Capitulation_Long_1d', 'ZERO', 1) },
+    { label: 'SPY buy-hold', row: portfolioRow(scores, 'SPY_buy_hold', 'DIVIDEND_CASH_ZERO', 1) },
+    { label: 'SPY/TLT 60/40', row: portfolioRow(scores, 'SPY_TLT_60_40_buy_hold', 'DIVIDEND_CASH_ZERO', 1) },
+  ];
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border-subtle">
+      <table className="w-full text-[10px] font-mono">
+        <thead className="text-text-muted bg-bg-primary/40">
+          <tr>
+            <th className="text-left p-2">Strategy</th>
+            <th className="text-right p-2">Total%</th>
+            <th className="text-right p-2">CAGR%</th>
+            <th className="text-right p-2">Sharpe</th>
+            <th className="text-right p-2">Sortino</th>
+            <th className="text-right p-2">MaxDD%</th>
+            <th className="text-right p-2">Tim%</th>
+            <th className="text-right p-2">Holm p</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ label, row, holm }) => (
+            <tr key={label} className="border-t border-border-subtle/60">
+              <td className="p-2 text-text-primary">{label}</td>
+              <td className="p-2 text-right">{row ? formatPctPoints(row.total_return_pct ?? NaN) : '—'}</td>
+              <td className="p-2 text-right">{row ? formatPctPoints(row.cagr_pct ?? NaN) : '—'}</td>
+              <td className="p-2 text-right">{row?.sharpe != null ? row.sharpe.toFixed(4) : '—'}</td>
+              <td className="p-2 text-right">{row?.sortino != null ? row.sortino.toFixed(4) : '—'}</td>
+              <td className="p-2 text-right">{row ? formatPctPoints(row.max_dd_pct ?? NaN) : '—'}</td>
+              <td className="p-2 text-right">{row ? formatPctPoints(row.time_in_market_pct ?? NaN) : '—'}</td>
+              <td className="p-2 text-right">{holm != null ? holm.toFixed(4) : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {data.evidence_disclaimer && (
+        <p className="text-[9px] text-amber-400/80 p-2 border-t border-border-subtle">{data.evidence_disclaimer}</p>
+      )}
+    </div>
+  );
+}
+
 export function HighVixRegimeStrip() {
   const [edge, setEdge] = useState<RegimeEdgePayload | null>(null);
+  const [portfolio, setPortfolio] = useState<RegimePortfolioPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
 
@@ -134,11 +260,16 @@ export function HighVixRegimeStrip() {
   const loadEdge = useCallback(async () => {
     try {
       setLoading(true);
-      const data = (await oracleApi.getRegimeEdge()) as RegimeEdgePayload;
-      setEdge(data);
+      const [edgeData, portData] = await Promise.all([
+        oracleApi.getRegimeEdge() as Promise<RegimeEdgePayload>,
+        oracleApi.getRegimePortfolio() as Promise<RegimePortfolioPayload>,
+      ]);
+      setEdge(edgeData);
+      setPortfolio(portData);
       setOffline(false);
     } catch {
       setEdge(null);
+      setPortfolio(null);
       setOffline(true);
     } finally {
       setLoading(false);
@@ -186,17 +317,24 @@ export function HighVixRegimeStrip() {
       <div className="p-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-display font-semibold text-text-primary">
-            High-VIX regime edge (Round 3)
+            High-VIX regime edge (Round 4)
           </h2>
           <p className="text-[10px] text-text-muted font-mono mt-0.5">
-            Mechanical setups only · evidence tier VALIDATED_LEAD_OOS_PENDING · not live P&amp;L
+            8-ETF universe · VIX/VIX3M backwardation for H1 · H3 frozen ret1≤−1.5% LONG · not PROVEN
           </p>
         </div>
-        {edge?.round3_verdict && (
-          <span className="text-[10px] font-mono text-amber-400 border border-amber-500/30 rounded px-2 py-1">
-            {edge.round3_verdict}
-          </span>
-        )}
+        <div className="flex flex-wrap gap-2 items-center">
+          {edge?.per_symbol?.[0]?.features &&
+            backwardationPill(
+              edge.per_symbol[0].features.vix_term_ratio,
+              edge.per_symbol[0].features.vix_backwardation,
+            )}
+          {(edge?.round4_headline || edge?.round3_verdict) && (
+            <span className="text-[10px] font-mono text-amber-400 border border-amber-500/30 rounded px-2 py-1 max-w-md">
+              {edge.round4_headline || edge.round3_verdict}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="p-4 space-y-4">
@@ -214,6 +352,13 @@ export function HighVixRegimeStrip() {
           </p>
         )}
 
+        <div>
+          <div className="text-[10px] uppercase tracking-widest text-text-muted font-bold mb-2">
+            Round-4 $100k 3-slot portfolio (historical conditional)
+          </div>
+          <Round4PortfolioTable data={portfolio} />
+        </div>
+
         {edge?.per_symbol && edge.per_symbol.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {edge.per_symbol.map((row) => (
@@ -226,8 +371,12 @@ export function HighVixRegimeStrip() {
                   {regimePill(row.features?.regime)}
                 </div>
                 {typeof row.features?.vix === 'number' && (
-                  <div className="text-[10px] font-mono text-text-muted">
-                    VIX≈{row.features.vix.toFixed(2)}
+                  <div className="text-[10px] font-mono text-text-muted flex flex-wrap gap-2 items-center">
+                    <span>VIX≈{row.features.vix.toFixed(2)}</span>
+                    {typeof row.features.vix3m === 'number' && (
+                      <span>VIX3M≈{row.features.vix3m.toFixed(2)}</span>
+                    )}
+                    {backwardationPill(row.features.vix_term_ratio ?? null, row.features.vix_backwardation)}
                   </div>
                 )}
                 {(typeof row.features?.ret1 === 'number' || typeof row.features?.ret5 === 'number') && (
@@ -270,7 +419,7 @@ export function HighVixRegimeStrip() {
                 value={checkSymbol}
                 onChange={(e) => setCheckSymbol(e.target.value)}
               >
-                {['SPY', 'QQQ', 'IWM'].map((s) => (
+                {['SPY', 'QQQ', 'IWM', 'DIA', 'SMH', 'XLF', 'XLE', 'TLT'].map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>

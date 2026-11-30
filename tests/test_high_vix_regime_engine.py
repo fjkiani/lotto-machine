@@ -61,6 +61,40 @@ def test_two_kills_still_allows_floor_not_triple_kill():
     assert sizing["recommended_size"] == pytest.approx(0.5 / 3.0, rel=1e-4)
 
 
+def test_default_symbols_round4_universe():
+    assert len(hve.DEFAULT_SYMBOLS) == 8
+    assert hve.DEFAULT_SYMBOLS == (
+        "SPY", "QQQ", "IWM", "DIA", "SMH", "XLF", "XLE", "TLT",
+    )
+
+
+def test_vix_term_ratio_and_backwardation():
+    bars = _synthetic_bars()
+    days = [d.strftime("%Y-%m-%d") for d in bars.index]
+    vix = pd.Series({d: 25.0 for d in days})
+    vix3m = pd.Series({d: 22.0 for d in days})
+    feats = hve.compute_point_in_time_features(bars, vix, vix3m)
+    assert feats["vix_term_ratio"] == pytest.approx(25.0 / 22.0, rel=1e-6)
+    assert feats["vix_backwardation"] is True
+
+
+def test_capitulation_requires_backwardation_when_vix3m_present():
+    bars = _synthetic_bars(last_ret=-0.02, penult_ret=-0.01)
+    days = [d.strftime("%Y-%m-%d") for d in bars.index]
+    vix = pd.Series({d: 25.0 for d in days})
+    vix3m_contango = pd.Series({d: 26.0 for d in days})
+    feats = hve.compute_point_in_time_features(bars, vix, vix3m_contango)
+    out = hve.evaluate_symbol_signals("SPY", feats)
+    assert not any(s["signal_type"] == "H1_CAPITULATION_LONG_1D" for s in out["signals"])
+
+    vix3m_back = pd.Series({d: 22.0 for d in days})
+    feats2 = hve.compute_point_in_time_features(bars, vix, vix3m_back)
+    out2 = hve.evaluate_symbol_signals("SPY", feats2)
+    cap = next(s for s in out2["signals"] if s["signal_type"] == "H1_CAPITULATION_LONG_1D")
+    assert cap["action"] == "LONG"
+    assert cap["empirical_card_1d"]["hypothesis"] == hve.ROUND4_H1_HYPOTHESIS
+
+
 def test_capitulation_snapback_long_fires_on_high_vix_downtrend():
     bars = _synthetic_bars(last_ret=-0.02, penult_ret=-0.01)
     vix = _vix_series_for_dates(bars, 25.0)
@@ -71,23 +105,33 @@ def test_capitulation_snapback_long_fires_on_high_vix_downtrend():
     assert feats["ret1"] < 0
 
     out = hve.evaluate_symbol_signals("SPY", feats)
-    types = {s["signal_type"] for s in out["signals"]}
-    assert "CAPITULATION_SNAPBACK_LONG" in types
-    cap = next(s for s in out["signals"] if s["signal_type"] == "CAPITULATION_SNAPBACK_LONG")
+    cap = next(s for s in out["signals"] if s["signal_type"] == "H1_CAPITULATION_LONG_1D")
     assert cap["action"] == "LONG"
-    assert cap["empirical_card_1d"]["candidate"] == hve.CAPITULATION_CANDIDATE
+    assert cap.get("backwardation_unverified") is True
 
 
-def test_high_vix_mean_reversion_1d_fades_large_move():
+def test_h3_frozen_mean_reversion_long_on_large_down_move():
+    bars = _synthetic_bars(last_ret=-0.02, penult_ret=-0.001)
+    vix = _vix_series_for_dates(bars, 24.0)
+    feats = hve.compute_point_in_time_features(bars, vix)
+    assert feats["ret1"] <= hve.H3_MEANREV_RET1_LONG_THRESHOLD
+
+    out = hve.evaluate_symbol_signals("QQQ", feats)
+    mr = next(s for s in out["signals"] if s["signal_type"] == "H3_HighVIX_MeanRev_1d")
+    assert mr["action"] == "LONG"
+    assert mr["empirical_card_1d"]["p_holm"] == pytest.approx(0.07134832524984348, rel=1e-4)
+    assert mr["empirical_card_1d"]["evidence_tier"] == hve.ROUND4_EVIDENCE_TIER_H3
+
+
+def test_high_vix_mean_reversion_exploratory_short_unfrozen():
     bars = _synthetic_bars(last_ret=0.012, penult_ret=-0.001)
     vix = _vix_series_for_dates(bars, 24.0)
     feats = hve.compute_point_in_time_features(bars, vix)
-    assert abs(feats["ret1"]) >= 0.01
 
     out = hve.evaluate_symbol_signals("QQQ", feats)
     mr = next(s for s in out["signals"] if s["signal_type"] == "HIGH_VIX_MEAN_REVERSION_1D")
     assert mr["action"] == "SHORT"
-    assert mr["empirical_card_1d"]["p_hac"] == pytest.approx(0.014778418166112514, rel=1e-6)
+    assert mr.get("exploratory_unfrozen") is True
 
 
 def test_mid_vix_abstains_from_high_vix_signals():
@@ -166,10 +210,34 @@ def test_coerce_round3_feature_returns_percent_to_decimal():
     assert out["ret5"] == pytest.approx(-0.0397, rel=1e-4)
 
 
+def test_regime_portfolio_http_200_round4_h3_metrics():
+    from backend.app.api.v1 import oracle as oracle_mod
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+    resp = client.get("/api/v1/oracle/regime-portfolio")
+    assert resp.status_code == 200
+    body = resp.json()
+    h3_primary = next(
+        p for p in body["primary_scores"] if p["hypothesis"] == "H3_HighVIX_MeanRev_1d"
+    )
+    assert h3_primary["p_holm"] == pytest.approx(0.07134832524984348, rel=1e-4)
+    h3_bil = next(
+        p
+        for p in body["portfolio_scores"]
+        if p["hypothesis"] == "H3_HighVIX_MeanRev_1d"
+        and p["cash_mode"] == "BIL"
+        and p["cost_multiple"] == 1
+    )
+    assert h3_bil["sharpe"] == pytest.approx(1.2810882963792543, rel=1e-4)
+    assert h3_bil["max_dd_pct"] == pytest.approx(-6.778625968782192, rel=1e-3)
+    assert body.get("freeze_sha256", "").startswith("6f1bfaf")
+
+
 def test_round3_clean_setups_replay_capitulation_and_mean_reversion():
     path = Path(__file__).resolve().parents[1] / "artifacts" / "round3_high_vix_clean_setups.json"
-    if not path.is_file():
-        pytest.skip("round3_high_vix_clean_setups.json missing")
+    assert path.is_file(), "round3_high_vix_clean_setups.json missing"
     data = json.loads(path.read_text())
     setups = data.get("setups") or []
 
@@ -191,7 +259,7 @@ def test_round3_clean_setups_replay_capitulation_and_mean_reversion():
         feats = hve.coerce_round3_feature_returns(row["point_in_time_features"])
         out = hve.evaluate_symbol_signals(row.get("symbol", "SPY"), feats)
         sig = next(
-            (s for s in out["signals"] if s["signal_type"] == "CAPITULATION_SNAPBACK_LONG"),
+            (s for s in out["signals"] if s["signal_type"] == "H1_CAPITULATION_LONG_1D"),
             None,
         )
         if sig and sig["action"] == "LONG":
@@ -202,12 +270,16 @@ def test_round3_clean_setups_replay_capitulation_and_mean_reversion():
     for row in mr_rows:
         feats = hve.coerce_round3_feature_returns(row["point_in_time_features"])
         out = hve.evaluate_symbol_signals(row.get("symbol", "SPY"), feats)
-        sig = next(
-            (s for s in out["signals"] if s["signal_type"] == "HIGH_VIX_MEAN_REVERSION_1D"),
-            None,
-        )
         proposed = (row.get("proposed_direction") or "").upper()
-        if sig and sig["action"] == proposed:
+        sig = None
+        for s in out["signals"]:
+            if s["signal_type"] == "H3_HighVIX_MeanRev_1d" and s["action"] == proposed:
+                sig = s
+                break
+            if s.get("exploratory_unfrozen") and s["action"] == proposed:
+                sig = s
+                break
+        if sig:
             mr_hits += 1
     assert mr_hits >= 25
 
