@@ -392,12 +392,13 @@ export const intradayApi = {
 
 /** High-VIX regime edge + trade veto (Round 3 mechanical engine). */
 export const oracleApi = {
-  getRegimeEdge: (opts?: { symbols?: string; universe?: 'all16' | 'core8' }) => {
+  getRegimeEdge: (opts?: {
+    symbols?: string;
+    universe?: 'core8' | 'all16' | 'untouched12' | 'all28';
+  }) => {
     const params = new URLSearchParams();
-    if (opts?.universe === 'all16') {
-      params.set('universe', 'all16');
-    } else if (opts?.universe === 'core8') {
-      params.set('universe', 'core8');
+    if (opts?.universe) {
+      params.set('universe', opts.universe);
     } else if (opts?.symbols) {
       params.set('symbols', opts.symbols);
     } else {

@@ -19,6 +19,7 @@ import { MetricBadge } from '../components/agentx/primitives/MetricBadge';
 import type { BriefableItem } from '../components/agentx/panels/AiBriefingPanel';
 import type { TradeItemData } from '../components/agentx/panels/TradeItemPanel';
 import type { FinnhubSignal } from '../components/agentx/types';
+import { CompactRegimeStatusBanner } from '../components/signals/CompactRegimeStatusBanner';
 
 export function Politicians() {
     const { report, loading, error, lastRefresh, refresh } = useAgentXReport();
@@ -29,22 +30,28 @@ export function Politicians() {
     /* Loading */
     if (loading && !report) {
         return (
+            <>
+                <CompactRegimeStatusBanner className="brief-regime-spine" />
             <div className="agentx-loading">
                 <div className="agentx-loading__spinner" />
                 <span className="agentx-loading__text">
                     Scanning politician trades, insider sentiment, Finnhub MSPR...
                 </span>
             </div>
+            </>
         );
     }
 
     /* Error */
     if (error && !report) {
         return (
+            <>
+                <CompactRegimeStatusBanner className="brief-regime-spine" />
             <div className="agentx-error">
                 <span className="agentx-error__text">{error}</span>
                 <button onClick={refresh} className="agentx-error__retry">Retry</button>
             </div>
+            </>
         );
     }
 
@@ -69,6 +76,7 @@ export function Politicians() {
 
     return (
         <div className="politicians-page">
+            <CompactRegimeStatusBanner className="brief-regime-spine" />
             {/* Thesis invalid */}
             {!thesisValid && (
                 <div className="agentx-thesis-warning">
