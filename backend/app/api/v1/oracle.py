@@ -1146,15 +1146,23 @@ class RegimeCheckRequest(BaseModel):
 @router.get("/oracle/regime-edge")
 async def oracle_regime_edge(
     symbols: Optional[str] = None,
+    universe: Optional[str] = None,
     include_gemini_decision: bool = False,
 ):
     """Point-in-time high-VIX regime signals (Round-3 mechanical edges)."""
-    from backend.app.signals.high_vix_regime_engine import evaluate_regime_edge
+    from backend.app.signals.high_vix_regime_engine import (
+        DEFAULT_SYMBOLS,
+        evaluate_regime_edge,
+        resolve_regime_edge_symbols,
+    )
 
-    from backend.app.signals.high_vix_regime_engine import DEFAULT_SYMBOLS
-
-    default_csv = ",".join(DEFAULT_SYMBOLS)
-    sym_list = [s.strip().upper() for s in (symbols or default_csv).split(",") if s.strip()]
+    if universe and universe.strip().lower() in ("all16", "all_16", "16"):
+        sym_list, _ = resolve_regime_edge_symbols(universe=universe)
+    else:
+        default_csv = ",".join(DEFAULT_SYMBOLS)
+        sym_list, _ = resolve_regime_edge_symbols(
+            symbols=[s.strip().upper() for s in (symbols or default_csv).split(",") if s.strip()],
+        )
     return evaluate_regime_edge(
         symbols=sym_list,
         include_gemini_decision=include_gemini_decision,

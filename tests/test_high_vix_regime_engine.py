@@ -68,6 +68,57 @@ def test_default_symbols_round4_universe():
     )
 
 
+def test_round5_all16_symbols_and_resolve():
+    syms, label = hve.resolve_regime_edge_symbols(universe="all16")
+    assert label == "all16"
+    assert syms == list(hve.ROUND5_ALL_16_SYMBOLS)
+    core, core_label = hve.resolve_regime_edge_symbols()
+    assert core_label == "core8"
+    assert core == list(hve.DEFAULT_SYMBOLS)
+
+
+def test_load_regime_portfolio_includes_round5_holdout_audit():
+    payload = hve.load_regime_portfolio_payload()
+    audit = payload.get("round5_holdout_audit") or {}
+    assert audit.get("overall_verdict") == hve.ROUND5_OVERALL_VERDICT
+    assert len(audit.get("primary_scores") or []) == 6
+    new_recent = audit["key_unified_books"]["NEW_RECENT"]["unified_bil_1x"]
+    assert new_recent["cagr_pct"] == pytest.approx(11.204671934545729, rel=1e-4)
+
+
+def test_regime_edge_universe_all16_http(monkeypatch):
+    from backend.app.api.v1 import oracle as oracle_mod
+
+    captured: dict = {}
+
+    def _fake_edge(symbols=None, **kwargs):
+        captured["symbols"] = symbols
+        return {"symbols": symbols, "universe": "all16", "per_symbol": []}
+
+    monkeypatch.setattr(hve, "evaluate_regime_edge", _fake_edge)
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+    resp = client.get("/api/v1/oracle/regime-edge?universe=all16")
+    assert resp.status_code == 200
+    assert captured["symbols"] == list(hve.ROUND5_ALL_16_SYMBOLS)
+
+
+def test_regime_portfolio_http_round5_holdout():
+    from backend.app.api.v1 import oracle as oracle_mod
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+    resp = client.get("/api/v1/oracle/regime-portfolio")
+    assert resp.status_code == 200
+    audit = resp.json().get("round5_holdout_audit") or {}
+    assert audit.get("lock_sha256", "").startswith("a0e2d5fa")
+    all_crisis = audit["key_unified_books"]["ALL_CRISIS"]["unified_bil_1x"]
+    assert all_crisis["max_dd_pct"] == pytest.approx(-27.954225849790248, rel=1e-4)
+
+
 def test_vix_term_ratio_and_backwardation():
     bars = _synthetic_bars()
     days = [d.strftime("%Y-%m-%d") for d in bars.index]
