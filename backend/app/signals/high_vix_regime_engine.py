@@ -46,6 +46,8 @@ ROUND7_UNTOUCHED_12_SYMBOLS = (
     "EWZ",
     "SLV",
 )
+ROUND7_ALL_28_SYMBOLS = ROUND5_ALL_16_SYMBOLS + ROUND7_UNTOUCHED_12_SYMBOLS
+ROUND7_SPY_HEDGE_SIZING_TELEMETRY = "ROUND7_IN_FLIGHT_DIAGNOSTIC_TELEMETRY"
 C059_DEFENSIVE_DURATION_SYMBOLS = frozenset({"TLT", "IEF", "SHY", "BIL"})
 C059_MACRO_CASCADE_VETO_TYPE = "C059_MACRO_CASCADE_VETO"
 C059_MACRO_CASCADE_VETO_REASON = (
@@ -253,11 +255,25 @@ def resolve_regime_edge_symbols(
 ) -> Tuple[List[str], str]:
     """Resolve symbol list for regime-edge; default is 8 core ETFs."""
     uni = (universe or "").strip().lower()
+    if uni in ("all28", "all_28", "28"):
+        return list(ROUND7_ALL_28_SYMBOLS), "all28"
+    if uni in ("untouched12", "untouched_12", "r7_12", "r7"):
+        return list(ROUND7_UNTOUCHED_12_SYMBOLS), "untouched12"
     if uni in ("all16", "all_16", "16"):
         return list(ROUND5_ALL_16_SYMBOLS), "all16"
+    if uni in ("core8", "core", "8"):
+        return list(DEFAULT_SYMBOLS), "core8"
     if symbols:
         return [s.strip().upper() for s in symbols if s.strip()], "custom"
     return list(DEFAULT_SYMBOLS), "core8"
+
+
+def resolve_regime_universe(
+    symbols: Optional[List[str]] = None,
+    universe: Optional[str] = None,
+) -> Tuple[List[str], str]:
+    """Alias for API/tests — same semantics as resolve_regime_edge_symbols."""
+    return resolve_regime_edge_symbols(symbols=symbols, universe=universe)
 
 
 def _round5_portfolio_row(
@@ -651,6 +667,48 @@ def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
         else:
             raise ValueError("dataframe needs DatetimeIndex or date/datetime column")
     return out.sort_index()
+
+
+def _closes_by_trading_day(ohlcv: pd.DataFrame) -> pd.Series:
+    """Daily close indexed by YYYY-MM-DD (no forward-fill)."""
+    bars = _normalize_ohlcv(ohlcv)
+    day_keys = pd.DatetimeIndex(bars.index).strftime("%Y-%m-%d")
+    return pd.Series(bars["close"].astype(float).values, index=day_keys)
+
+
+def compute_point_in_time_spy_beta60(
+    asset_closes: pd.Series,
+    spy_closes: pd.Series,
+    as_of_day: Optional[str] = None,
+) -> Optional[float]:
+    """
+    Trailing 60-session OLS beta vs SPY (point-in-time, no future leakage).
+    beta = Cov_60(r_asset, r_spy) / Var_60(r_spy), clipped to [0.50, 1.50].
+    """
+    asset = asset_closes.sort_index()
+    spy = spy_closes.sort_index()
+    if as_of_day:
+        asset = asset[asset.index <= as_of_day]
+        spy = spy[spy.index <= as_of_day]
+    aligned = pd.concat([asset, spy], axis=1, join="inner")
+    aligned.columns = ["asset", "spy"]
+    if len(aligned) < 61:
+        return None
+    returns = aligned.pct_change().dropna()
+    if len(returns) < 60:
+        return None
+    tail = returns.tail(60)
+    r_a = tail["asset"].astype(float)
+    r_s = tail["spy"].astype(float)
+    var_s = float(np.var(r_s.values, ddof=1))
+    if var_s <= 1e-12:
+        return None
+    cov = float(np.cov(r_a.values, r_s.values, ddof=1)[0, 1])
+    raw_beta = cov / var_s
+    # Identical histories → unit beta (e.g. SPY vs SPY).
+    if np.allclose(r_a.values, r_s.values, rtol=0, atol=1e-12):
+        return 1.0
+    return float(np.clip(raw_beta, 0.50, 1.50))
 
 
 def _series_lookup_on_or_before(
@@ -1086,6 +1144,66 @@ def optional_gemini_conviction(
     return _attach_gemini_advisory_only(base)
 
 
+def _universe_label_for_symbols(syms: List[str]) -> str:
+    t = tuple(syms)
+    if t == DEFAULT_SYMBOLS:
+        return "core8"
+    if t == ROUND5_ALL_16_SYMBOLS:
+        return "all16"
+    if t == tuple(ROUND7_UNTOUCHED_12_SYMBOLS):
+        return "untouched12"
+    if t == tuple(ROUND7_ALL_28_SYMBOLS):
+        return "all28"
+    return "custom"
+
+
+def _spy_closes_for_beta60(
+    ohlcv_by_sym: Dict[str, pd.DataFrame],
+    data_override: Optional[Dict[str, pd.DataFrame]],
+) -> Optional[pd.Series]:
+    if "SPY" in ohlcv_by_sym:
+        return _closes_by_trading_day(ohlcv_by_sym["SPY"])
+    if data_override is not None:
+        if "SPY" in data_override:
+            return _closes_by_trading_day(data_override["SPY"])
+        return None
+    try:
+        return _closes_by_trading_day(_fetch_yfinance_history("SPY"))
+    except Exception:
+        logger.warning("SPY history unavailable for beta60 hedge sizing telemetry")
+        return None
+
+
+def _attach_spy_beta_hedge_fields(
+    per_symbol: List[Dict[str, Any]],
+    ohlcv_by_sym: Dict[str, pd.DataFrame],
+    spy_closes: Optional[pd.Series],
+) -> None:
+    for row in per_symbol:
+        row["spy_beta_60d"] = None
+        row["spy_hedge_notional_per_1k"] = None
+        sym = row.get("symbol")
+        if not sym or row.get("error") or spy_closes is None:
+            continue
+        ohlcv = ohlcv_by_sym.get(str(sym))
+        if ohlcv is None:
+            continue
+        as_of = (row.get("features") or {}).get("day")
+        try:
+            asset_closes = _closes_by_trading_day(ohlcv)
+            beta = compute_point_in_time_spy_beta60(
+                asset_closes,
+                spy_closes,
+                as_of_day=as_of,
+            )
+        except Exception:
+            beta = None
+        if beta is None:
+            continue
+        row["spy_beta_60d"] = round(float(beta), 4)
+        row["spy_hedge_notional_per_1k"] = round(1000.0 * float(beta), 2)
+
+
 def evaluate_regime_edge(
     symbols: Optional[List[str]] = None,
     data_override: Optional[Dict[str, pd.DataFrame]] = None,
@@ -1097,6 +1215,7 @@ def evaluate_regime_edge(
 ) -> Dict[str, Any]:
     syms = list(symbols or DEFAULT_SYMBOLS)
     per_symbol: List[Dict[str, Any]] = []
+    ohlcv_by_sym: Dict[str, pd.DataFrame] = {}
 
     vix_series = vix_override
     vix3m_series = vix3m_override
@@ -1119,6 +1238,7 @@ def evaluate_regime_edge(
                 vix_close_by_day=vix_series,
                 vix3m_close_by_day=vix3m_series,
             )
+            ohlcv_by_sym[sym] = ohlcv
             per_symbol.append(evaluate_symbol_signals(sym, feats))
         except Exception as exc:
             per_symbol.append(
@@ -1131,19 +1251,18 @@ def evaluate_regime_edge(
             )
 
     r4 = _load_round4_summary()
-    universe_label = (
-        "all16"
-        if tuple(syms) == ROUND5_ALL_16_SYMBOLS
-        else "core8"
-        if tuple(syms) == DEFAULT_SYMBOLS
-        else "custom"
-    )
+    universe_label = _universe_label_for_symbols(syms)
+    spy_closes = _spy_closes_for_beta60(ohlcv_by_sym, data_override)
+    _attach_spy_beta_hedge_fields(per_symbol, ohlcv_by_sym, spy_closes)
     payload = {
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
         "symbols": syms,
         "default_universe": list(DEFAULT_SYMBOLS),
         "round5_all_16_symbols": list(ROUND5_ALL_16_SYMBOLS),
         "round5_unseen_symbols": list(ROUND5_UNSEEN_SYMBOLS),
+        "round7_untouched_12_symbols": list(ROUND7_UNTOUCHED_12_SYMBOLS),
+        "round7_all_28_symbols": list(ROUND7_ALL_28_SYMBOLS),
+        "spy_hedge_sizing_telemetry": ROUND7_SPY_HEDGE_SIZING_TELEMETRY,
         "universe": universe_label,
         "per_symbol": per_symbol,
         "round3_verdict": (_load_round3_summary().get("verdict") or "NO_PROVEN_EDGE"),
@@ -1296,3 +1415,7 @@ def vet_proposed_trade(
         "c059_macro_gate": c059_macro_gate,
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
     }
+
+
+# Public alias (Wave 14): live regime evaluation including β60 hedge telemetry.
+compute_live_regime_edge = evaluate_regime_edge

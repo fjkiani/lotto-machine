@@ -18,6 +18,7 @@ import { EconomicCalendarWithSlugs } from '../components/agentx/panels/EconomicC
 import { TavilyResearchPanel } from '../components/agentx/panels/TavilyResearchPanel';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
+import { CompactRegimeStatusBanner } from '../components/signals/CompactRegimeStatusBanner';
 
 export function Feds() {
     const { report, loading: brainLoading, error: brainError, lastRefresh, refresh } = useAgentXReport();
@@ -29,6 +30,7 @@ export function Feds() {
     if (brainLoading && econLoading && !report && !fedwatch) {
         return (
             <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '1.5rem' }}>
+                <CompactRegimeStatusBanner className="brief-regime-spine" />
                 <Card>
                     <div className="card-header">
                         <h2 className="card-title">🏦 The Feds — Federal Reserve Intelligence</h2>
@@ -49,6 +51,7 @@ export function Feds() {
     if (brainError && econError && !report && !fedwatch) {
         return (
             <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '1.5rem' }}>
+                <CompactRegimeStatusBanner className="brief-regime-spine" />
                 <Card>
                     <div className="card-header">
                         <h2 className="card-title">🏦 The Feds</h2>
@@ -70,6 +73,7 @@ export function Feds() {
 
     return (
         <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '1.5rem' }}>
+            <CompactRegimeStatusBanner className="brief-regime-spine" />
             <div className="space-y-6">
                 {/* Thesis warning (amber — Fed data is informational) */}
                 {!thesisValid && (

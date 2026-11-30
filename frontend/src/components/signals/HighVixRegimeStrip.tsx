@@ -34,6 +34,8 @@ interface RegimeSignal {
 
 interface PerSymbolRow {
   symbol: string;
+  spy_beta_60d?: number | null;
+  spy_hedge_notional_per_1k?: number | null;
   features?: {
     regime?: VixRegime;
     vix?: number | null;
@@ -75,7 +77,8 @@ interface CreditRateTelemetry {
 interface RegimeEdgePayload {
   evaluated_at_utc?: string;
   per_symbol?: PerSymbolRow[];
-  universe?: 'core8' | 'all16' | 'custom' | string;
+  universe?: 'core8' | 'all16' | 'untouched12' | 'all28' | 'custom' | string;
+  spy_hedge_sizing_telemetry?: string;
   round3_verdict?: string;
   round4_headline?: string;
   prior_claim_correction?: string;
@@ -534,7 +537,7 @@ function GeminiOverlayAuditCallout({ audit }: { audit: GeminiOverlayAudit | unde
   );
 }
 
-type UniverseMode = 'core8' | 'all16';
+type UniverseMode = 'core8' | 'all16' | 'untouched12' | 'all28';
 
 export function HighVixRegimeStrip() {
   const [edge, setEdge] = useState<RegimeEdgePayload | null>(null);
@@ -632,6 +635,20 @@ export function HighVixRegimeStrip() {
             >
               All 16 ETFs
             </button>
+            <button
+              type="button"
+              className={`px-2 py-1 border-l border-border-subtle ${universeMode === 'untouched12' ? 'bg-cyan-500/20 text-cyan-300' : 'text-text-muted'}`}
+              onClick={() => setUniverseMode('untouched12')}
+            >
+              Untouched 12 (R7)
+            </button>
+            <button
+              type="button"
+              className={`px-2 py-1 border-l border-border-subtle ${universeMode === 'all28' ? 'bg-cyan-500/20 text-cyan-300' : 'text-text-muted'}`}
+              onClick={() => setUniverseMode('all28')}
+            >
+              All 28 ETFs
+            </button>
           </div>
           {edge?.per_symbol?.[0]?.features &&
             backwardationPill(
@@ -684,6 +701,16 @@ export function HighVixRegimeStrip() {
                   <span className="font-bold text-text-primary">{row.symbol}</span>
                   {regimePill(row.features?.regime)}
                 </div>
+                {typeof row.spy_beta_60d === 'number' && Number.isFinite(row.spy_beta_60d) && (
+                  <div className="text-[10px] font-mono text-text-muted">
+                    β60d {row.spy_beta_60d.toFixed(2)}
+                    {typeof row.spy_hedge_notional_per_1k === 'number' && (
+                      <span className="ml-2 text-amber-300/80">
+                        hedge ${row.spy_hedge_notional_per_1k.toFixed(0)}/$1k
+                      </span>
+                    )}
+                  </div>
+                )}
                 {typeof row.features?.vix === 'number' && (
                   <div className="text-[10px] font-mono text-text-muted flex flex-wrap gap-2 items-center">
                     <span>VIX≈{row.features.vix.toFixed(2)}</span>

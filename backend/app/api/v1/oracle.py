@@ -1156,7 +1156,23 @@ async def oracle_regime_edge(
         resolve_regime_edge_symbols,
     )
 
-    if universe and universe.strip().lower() in ("all16", "all_16", "16"):
+    uni = (universe or "").strip().lower()
+    preset = (
+        "all16",
+        "all_16",
+        "16",
+        "all28",
+        "all_28",
+        "28",
+        "untouched12",
+        "untouched_12",
+        "r7_12",
+        "r7",
+        "core8",
+        "core",
+        "8",
+    )
+    if uni in preset:
         sym_list, _ = resolve_regime_edge_symbols(universe=universe)
     else:
         default_csv = ",".join(DEFAULT_SYMBOLS)

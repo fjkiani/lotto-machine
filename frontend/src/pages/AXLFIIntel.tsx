@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { axlfiApi } from '../lib/api';
 import { useIntradaySnapshot } from '../hooks/useIntradaySnapshot';
+import { CompactRegimeStatusBanner } from '../components/signals/CompactRegimeStatusBanner';
 
 import {
   MarketRegime,
@@ -269,6 +270,7 @@ export function AXLFIIntel() {
   return (
     <main className="min-h-screen bg-bg-primary p-4 md:p-6 lg:p-8">
       <div className="max-w-[1600px] mx-auto">
+        <CompactRegimeStatusBanner className="brief-regime-spine" />
         {/* Focused Symbol Banner (from Brief cross-link) */}
         {focusedSymbol && (
           <div style={{

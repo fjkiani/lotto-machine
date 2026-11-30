@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -75,6 +76,188 @@ def test_round5_all16_symbols_and_resolve():
     core, core_label = hve.resolve_regime_edge_symbols()
     assert core_label == "core8"
     assert core == list(hve.DEFAULT_SYMBOLS)
+
+
+def test_resolve_regime_universe_round7_counts_and_no_dupes():
+    cases = (
+        ("core8", 8, hve.DEFAULT_SYMBOLS),
+        ("all16", 16, hve.ROUND5_ALL_16_SYMBOLS),
+        ("untouched12", 12, hve.ROUND7_UNTOUCHED_12_SYMBOLS),
+        ("all28", 28, hve.ROUND7_ALL_28_SYMBOLS),
+    )
+    for uni, n, expected in cases:
+        syms, label = hve.resolve_regime_universe(universe=uni)
+        assert label == uni
+        assert len(syms) == n
+        assert syms == list(expected)
+        assert len(syms) == len(set(syms))
+
+
+def _synthetic_close_series(
+    n: int, scale: float = 1.0, shock_idx: Optional[int] = None
+) -> pd.Series:
+    dates = pd.date_range("2024-01-02", periods=n, freq="B")
+    closes = np.linspace(100.0, 120.0, n) * scale
+    if shock_idx is not None:
+        closes[shock_idx] = closes[shock_idx] * 1.25
+    keys = [d.strftime("%Y-%m-%d") for d in dates]
+    return pd.Series(closes, index=keys)
+
+
+def test_compute_point_in_time_spy_beta60_ols_clip_and_spy_unit():
+    spy = _synthetic_close_series(80)
+    spy_rets = spy.pct_change().fillna(0.0)
+    # Asset returns scaled 1.5× vs SPY (price level alone does not change beta).
+    asset = (1.0 + 1.5 * spy_rets).cumprod() * spy.iloc[0]
+    asset.index = spy.index
+    beta = hve.compute_point_in_time_spy_beta60(asset, spy)
+    assert beta == pytest.approx(1.5, rel=1e-3)
+    assert beta is not None
+    assert 0.50 <= beta <= 1.50
+    assert hve.compute_point_in_time_spy_beta60(spy, spy) == pytest.approx(1.0, rel=1e-6)
+
+
+def test_compute_point_in_time_spy_beta60_insufficient_returns():
+    spy = _synthetic_close_series(40)
+    asset = _synthetic_close_series(40)
+    assert hve.compute_point_in_time_spy_beta60(asset, spy) is None
+
+
+def test_compute_point_in_time_spy_beta60_as_of_day_no_future_leakage():
+    n = 100
+    spy = _synthetic_close_series(n)
+    asset = _synthetic_close_series(n)
+    cut = spy.index[70]  # 71 sessions ≤ cut → enough for 60 return obs
+    future_idx = 85
+    spy_leaky = spy.copy()
+    asset_leaky = asset.copy()
+    # Future-only SPY shock: excluded by as_of_day, but affects full-window beta.
+    spy_leaky.iloc[future_idx] = spy_leaky.iloc[future_idx] * 0.40
+    beta_cut = hve.compute_point_in_time_spy_beta60(asset_leaky, spy_leaky, as_of_day=cut)
+    beta_full = hve.compute_point_in_time_spy_beta60(asset_leaky, spy_leaky, as_of_day=None)
+    assert beta_cut == pytest.approx(1.0, rel=1e-4)
+    assert beta_full is not None
+    assert beta_full != pytest.approx(beta_cut, rel=1e-4)
+
+
+def test_untouched12_data_override_without_spy_never_calls_network(monkeypatch):
+    from backend.app.signals import credit_cascade_monitor as ccm
+
+    bars = _synthetic_bars(n=80)
+    vix = _vix_series_for_dates(bars, 25.0)
+    syms = list(hve.ROUND7_UNTOUCHED_12_SYMBOLS)
+    data = {sym: bars.copy() for sym in syms}
+
+    def _forbidden(sym, period="6mo"):
+        raise AssertionError("network forbidden")
+
+    monkeypatch.setattr(hve, "_fetch_yfinance_history", _forbidden)
+    monkeypatch.setattr(
+        ccm,
+        "compute_credit_cascade_telemetry",
+        lambda **kwargs: {"gating_status": "TEST_STUB"},
+    )
+
+    out = hve.compute_live_regime_edge(
+        symbols=syms,
+        data_override=data,
+        vix_override=vix,
+    )
+    assert len(out["per_symbol"]) == 12
+    assert all(r.get("spy_beta_60d") is None for r in out["per_symbol"])
+
+
+def test_core8_live_fetches_spy_only_once(monkeypatch):
+    from backend.app.signals import credit_cascade_monitor as ccm
+
+    bars = _synthetic_bars(n=80)
+    vix = _vix_series_for_dates(bars, 25.0)
+    spy_fetch_calls: list[str] = []
+
+    def _fake_fetch(sym, period="6mo"):
+        if sym == "SPY":
+            spy_fetch_calls.append(sym)
+        return bars.copy()
+
+    monkeypatch.setattr(hve, "_fetch_yfinance_history", _fake_fetch)
+    monkeypatch.setattr(hve, "_vix_series_from_fetch", lambda: vix)
+    monkeypatch.setattr(hve, "_vix3m_series_from_fetch", lambda: None)
+    monkeypatch.setattr(
+        ccm,
+        "compute_credit_cascade_telemetry",
+        lambda **kwargs: {"gating_status": "TEST_STUB"},
+    )
+
+    hve.compute_live_regime_edge(symbols=list(hve.DEFAULT_SYMBOLS))
+    assert spy_fetch_calls.count("SPY") == 1
+
+
+def test_evaluate_regime_edge_attaches_beta_with_data_override(monkeypatch):
+    from backend.app.signals import credit_cascade_monitor as ccm
+
+    bars = _synthetic_bars(n=80)
+    spy_bars = bars.copy()
+    spy_bars["close"] = spy_bars["close"] * 0.98
+    vix = _vix_series_for_dates(bars, 25.0)
+    data = {"SPY": spy_bars, "IGV": bars}
+
+    monkeypatch.setattr(
+        ccm,
+        "compute_credit_cascade_telemetry",
+        lambda **kwargs: {"gating_status": "TEST_STUB"},
+    )
+
+    out = hve.compute_live_regime_edge(
+        symbols=["IGV"],
+        data_override=data,
+        vix_override=vix,
+    )
+    row = out["per_symbol"][0]
+    assert row.get("spy_beta_60d") == pytest.approx(1.0, rel=1e-3)
+    assert row.get("spy_hedge_notional_per_1k") == pytest.approx(1000.0, rel=1e-3)
+    assert out["spy_hedge_sizing_telemetry"] == hve.ROUND7_SPY_HEDGE_SIZING_TELEMETRY
+
+
+def test_regime_edge_universe_round7_http_with_data_override(monkeypatch):
+    from backend.app.api.v1 import oracle as oracle_mod
+    from backend.app.signals import credit_cascade_monitor as ccm
+
+    bars = _synthetic_bars(n=80)
+    spy_bars = bars.copy()
+    vix = _vix_series_for_dates(bars, 25.0)
+
+    def _fake_fetch(sym, period="6mo"):
+        return spy_bars if sym == "SPY" else bars
+
+    monkeypatch.setattr(hve, "_fetch_yfinance_history", _fake_fetch)
+    monkeypatch.setattr(hve, "_vix_series_from_fetch", lambda: vix)
+    monkeypatch.setattr(hve, "_vix3m_series_from_fetch", lambda: None)
+    monkeypatch.setattr(
+        ccm,
+        "compute_credit_cascade_telemetry",
+        lambda **kwargs: {"gating_status": "TEST_STUB"},
+    )
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+
+    resp12 = client.get("/api/v1/oracle/regime-edge?universe=untouched12")
+    assert resp12.status_code == 200
+    body12 = resp12.json()
+    assert body12.get("universe") == "untouched12"
+    assert len(body12.get("symbols") or []) == 12
+    assert body12.get("spy_hedge_sizing_telemetry") == hve.ROUND7_SPY_HEDGE_SIZING_TELEMETRY
+    assert any(
+        isinstance(r.get("spy_beta_60d"), (int, float))
+        for r in (body12.get("per_symbol") or [])
+    )
+
+    resp28 = client.get("/api/v1/oracle/regime-edge?universe=all28")
+    assert resp28.status_code == 200
+    body28 = resp28.json()
+    assert body28.get("universe") == "all28"
+    assert len(body28.get("symbols") or []) == 28
 
 
 def test_load_regime_portfolio_includes_round5_holdout_audit():
