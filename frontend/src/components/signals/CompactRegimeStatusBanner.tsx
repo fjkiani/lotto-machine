@@ -7,6 +7,7 @@ type RegimeVeto = { veto_type?: string; blocked_action?: string };
 type PerSymbolRow = {
   symbol?: string;
   features?: {
+    regime?: string;
     vix?: number | null;
     vix3m?: number | null;
     vix_term_ratio?: number | null;
@@ -37,6 +38,24 @@ interface GeminiOverlayAudit {
 interface RegimePortfolioPayload {
   round5_holdout_audit?: Round5HoldoutAudit;
   gemini_overlay_audit?: GeminiOverlayAudit;
+}
+
+function regimePill(regime: string | undefined) {
+  const r = (regime || '—').toUpperCase();
+  const colors: Record<string, string> = {
+    LOW: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+    MID: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+    HIGH: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+    MISSING: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30',
+  };
+  return (
+    <span
+      className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${colors[r] || colors.MISSING}`}
+      title="H1/H3 mechanical triggers require VIX > 22 (HIGH regime)"
+    >
+      VIX regime {r}
+    </span>
+  );
 }
 
 function backwardationBadge(
@@ -114,7 +133,8 @@ export function CompactRegimeStatusBanner({ className = '' }: { className?: stri
         if (v.veto_type === 'CRASH_SHORT_VETO') crashBlocks += 1;
       }
     }
-    return { vix, spyRow, h1, h3, h2Blocks, crashBlocks };
+    const regime = spyRow?.features?.regime;
+    return { vix, spyRow, regime, h1, h3, h2Blocks, crashBlocks };
   }, [edge]);
 
   const r5 = portfolio?.round5_holdout_audit;
@@ -132,28 +152,33 @@ export function CompactRegimeStatusBanner({ className = '' }: { className?: stri
 
   if (loading && !edge && !offline) {
     return (
-      <motionlessBanner className={className}>
+      <MotionlessBanner className={className}>
         <span className="text-[10px] font-mono text-text-muted animate-pulse">
           Loading regime spine…
         </span>
-      </motionlessBanner>
+      </MotionlessBanner>
     );
   }
 
   if (offline) {
     return (
-      <motionlessBanner className={className}>
+      <MotionlessBanner className={className}>
         <span className="text-[10px] font-mono text-text-muted">
           Regime spine offline — empirical gate unavailable
         </span>
-      </motionlessBanner>
+      </MotionlessBanner>
     );
   }
 
-  const { vix, spyRow, h1, h3, h2Blocks, crashBlocks } = summary;
+  const { vix, spyRow, regime, h1, h3, h2Blocks, crashBlocks } = summary;
+  const regimeUpper = (regime ?? '').toUpperCase();
+  const calmVix =
+    regimeUpper !== 'HIGH' &&
+    ((typeof vix === 'number' && vix <= 22) ||
+      ['LOW', 'MID', 'MISSING'].includes(regimeUpper));
 
   return (
-    <motionlessBanner className={className}>
+    <MotionlessBanner className={className}>
       <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-text-primary">
         <span className="text-[9px] uppercase tracking-widest text-cyan-300/90 font-bold">
           Regime spine
@@ -163,6 +188,7 @@ export function CompactRegimeStatusBanner({ className = '' }: { className?: stri
             VIX {vix.toFixed(2)}
           </span>
         )}
+        {calmVix && regimePill(regime)}
         {backwardationBadge(
           spyRow?.features?.vix_term_ratio,
           spyRow?.features?.vix_backwardation,
@@ -190,11 +216,11 @@ export function CompactRegimeStatusBanner({ className = '' }: { className?: stri
           LLM OVERLAY: ADVISORY ONLY — {geminiCalls}-call OOS audit
         </span>
       </div>
-    </motionlessBanner>
+    </MotionlessBanner>
   );
 }
 
-function motionlessBanner({
+function MotionlessBanner({
   children,
   className,
 }: {
