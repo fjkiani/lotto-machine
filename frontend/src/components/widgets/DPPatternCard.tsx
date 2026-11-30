@@ -26,6 +26,7 @@ interface DPPattern {
 interface DPPatternCardProps {
     patterns: DPPattern[];
     loading?: boolean;
+    edgeEvidenceTier?: string | null;
 }
 
 function PatternBar({ bounceRate }: { bounceRate: number }) {
@@ -53,7 +54,7 @@ function formatPatternName(name: string): string {
         .replace('Plus', '+');
 }
 
-export function DPPatternCard({ patterns, loading }: DPPatternCardProps) {
+export function DPPatternCard({ patterns, loading, edgeEvidenceTier }: DPPatternCardProps) {
     if (loading) {
         return (
             <div className="p-4 rounded-xl bg-bg-secondary border border-border-subtle animate-pulse">
@@ -95,7 +96,18 @@ export function DPPatternCard({ patterns, loading }: DPPatternCardProps) {
                 const totalBounces = Math.round(totalSamples * avgBounce / 100);
                 return (
                     <p className="px-4 py-1.5 text-[11px] text-text-muted/80 italic border-b border-border-subtle bg-bg-primary/30">
-                        {avgBounce.toFixed(1)}% of the time when {patterns[0]?.pattern_name ? 'SPY' : 'price'} hits a dark pool level, it bounces. Out of {totalSamples.toLocaleString()} tracked interactions, {totalBounces.toLocaleString()} bounced. When the level watcher fires, history says take the trade.
+                        {edgeEvidenceTier === 'UNPROVEN_BOUNCE_ARTIFACT' ? (
+                            <>
+                                Sample-weighted bounce rate {avgBounce.toFixed(1)}% across {totalSamples.toLocaleString()} pattern touches
+                                ({totalBounces.toLocaleString()} labeled bounces). Tier <span className="text-amber-400/90 font-semibold not-italic">{edgeEvidenceTier}</span>
+                                — not a proven edge; do not treat as trade approval.
+                            </>
+                        ) : (
+                            <>
+                                {avgBounce.toFixed(1)}% bounce rate across {totalSamples.toLocaleString()} samples ({totalBounces.toLocaleString()} bounces).
+                                Use with independent confirmation — bounce labels alone are not a validated edge.
+                            </>
+                        )}
                     </p>
                 );
             })()}

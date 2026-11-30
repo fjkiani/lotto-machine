@@ -18,6 +18,7 @@ import {
   CpiBanner,
   AiBriefingPanel,
 } from '../killchain';
+import { RegimeGateBadge, type RegimeGate } from '../signals/RegimeGateBadge';
 import type { MonitorResponse, KillChainData, AiBriefingItem, KillChainScanParity } from '../killchain';
 
 const EMPTY_KC: KillChainData = {
@@ -55,6 +56,8 @@ export function KillChainDashboard() {
 
   const [staticAnalysis, setStaticAnalysis] = useState<string | null>(null);
   const [staticLoading, setStaticLoading]   = useState(true);
+  const [staticRegimeGate, setStaticRegimeGate] = useState<RegimeGate | null>(null);
+  const [vetoedOriginalAction, setVetoedOriginalAction] = useState<string | null>(null);
 
   useEffect(() => {
     if (!data) return;
@@ -66,6 +69,8 @@ export function KillChainDashboard() {
       // PATH 1: Unified oracle sections
       if (oracle.risk_level !== 'UNKNOWN' && oracle.sections.kill_chain?.summary) {
         setStaticAnalysis(oracle.sections.kill_chain.summary);
+        setStaticRegimeGate(null);
+        setVetoedOriginalAction(null);
         setStaticLoading(false);
         return;
       }
@@ -107,6 +112,8 @@ export function KillChainDashboard() {
           const json = await res.json();
           if (json.analysis) {
             setStaticAnalysis(json.analysis);
+            setStaticRegimeGate(json.regime_gate ?? null);
+            setVetoedOriginalAction(json.vetoed_original_action ?? null);
             setStaticLoading(false);
             return;
           }
@@ -225,8 +232,14 @@ export function KillChainDashboard() {
                 <span className="text-[10px] uppercase tracking-widest font-black">Synthesizing Macro Setup...</span>
               </div>
             ) : staticAnalysis ? (
-              <div className="text-[13px] text-zinc-300 leading-[1.7] font-medium whitespace-pre-wrap font-sans">
-                {staticAnalysis}
+              <div className="space-y-4">
+                <RegimeGateBadge
+                  regimeGate={staticRegimeGate}
+                  vetoedOriginalAction={vetoedOriginalAction}
+                />
+                <div className="text-[13px] text-zinc-300 leading-[1.7] font-medium whitespace-pre-wrap font-sans">
+                  {staticAnalysis}
+                </div>
               </div>
             ) : (
               <div className="h-full flex flex-col justify-center text-center gap-2 text-zinc-500">

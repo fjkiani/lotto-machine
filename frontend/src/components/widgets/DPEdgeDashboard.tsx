@@ -11,6 +11,11 @@ interface DPEdgeStats {
   breakeven_rr: number;
   expected_pnl_per_trade: number;
   cumulative_pnl: number;
+  edge_evidence_tier?: string;
+  round3_metadata?: {
+    verdict?: string;
+    prior_claim_correction?: string;
+  };
 }
 
 interface DPPrediction {
@@ -88,6 +93,7 @@ export function DPEdgeDashboard() {
         dpApi.getPrediction('SPY'),
       ]);
       if (statsRes.status === 'fulfilled') setStats(statsRes.value as DPEdgeStats);
+      else if (statsRes.status === 'rejected') setStats(null);
       if (patternsRes.status === 'fulfilled') setPatterns((patternsRes.value as any).patterns || []);
       if (predictionRes.status === 'fulfilled') setPrediction(predictionRes.value as DPPrediction);
     } catch (err) {
@@ -96,6 +102,9 @@ export function DPEdgeDashboard() {
       setLoading(false);
     }
   };
+
+  const bounceTier = stats?.edge_evidence_tier;
+  const unprovenBounce = bounceTier === 'UNPROVEN_BOUNCE_ARTIFACT';
 
   if (loading && !stats) {
     return (
@@ -170,12 +179,22 @@ export function DPEdgeDashboard() {
             DP level reaction analysis · {stats?.total_interactions ?? 0} interactions tracked
           </p>
         </div>
-        {stats && stats.total_interactions >= 100 && (
+        {stats && stats.total_interactions >= 100 && !unprovenBounce && (
           <span className="badge badge-bullish text-xs font-bold">ACTIVE</span>
+        )}
+        {unprovenBounce && (
+          <span className="text-[10px] font-mono font-bold text-amber-400 border border-amber-500/40 rounded px-2 py-1">
+            {bounceTier}
+          </span>
         )}
       </div>
 
       <div className="p-5 space-y-5">
+        {unprovenBounce && stats?.round3_metadata?.prior_claim_correction && (
+          <div className="text-[11px] text-amber-400/90 border border-amber-500/30 bg-amber-500/5 rounded-lg p-3 font-mono leading-relaxed">
+            {stats.round3_metadata.prior_claim_correction}
+          </div>
+        )}
         {stats && (
           <>
             {/* Hero Bounce Rate — big number with neon glow */}
@@ -185,15 +204,19 @@ export function DPEdgeDashboard() {
               transition={{ duration: 0.4 }}
               className="text-center py-2"
             >
-              <div className="text-6xl font-bold neon-text-gold data-number mb-1">
+              <div className={`text-6xl font-bold data-number mb-1 ${unprovenBounce ? 'text-amber-400/90' : 'neon-text-gold'}`}>
                 {stats.win_rate.toFixed(1)}%
               </div>
-              <div className="text-text-secondary text-sm font-mono">DP Level Bounce Rate</div>
+              <div className="text-text-secondary text-sm font-mono">
+                {unprovenBounce ? 'Historical bounce label (artifact)' : 'DP Level Bounce Rate'}
+              </div>
               <div className="text-text-muted text-xs mt-1">
                 {stats.bounces} bounces / {stats.breaks} breaks
               </div>
               <div className="text-text-muted/50 text-[10px] mt-2 italic max-w-xs mx-auto">
-                Backtested on {stats.total_interactions.toLocaleString()} historical DP level interactions. Past performance not indicative of future results.
+                {unprovenBounce
+                  ? 'This ratio is a labeling artifact, not a validated tradeable edge. See Round 3 high-VIX mechanical cards for lead evidence.'
+                  : `Observed on ${stats.total_interactions.toLocaleString()} stored DP interactions. Not predictive without independent validation.`}
               </div>
             </motion.div>
 
@@ -211,10 +234,10 @@ export function DPEdgeDashboard() {
                 delay={0.2}
               />
               <StatCard
-                title="Avg Edge"
-                value={`+${stats.expected_pnl_per_trade.toFixed(4)}%`}
+                title={unprovenBounce ? 'Model exp (artifact)' : 'Avg Edge'}
+                value={`${stats.expected_pnl_per_trade >= 0 ? '+' : ''}${stats.expected_pnl_per_trade.toFixed(4)}%`}
                 subtitle="Per interaction"
-                intent="success"
+                intent={unprovenBounce ? 'neutral' : stats.expected_pnl_per_trade >= 0 ? 'success' : 'danger'}
                 delay={0.3}
               />
             </div>
@@ -297,7 +320,11 @@ export function DPEdgeDashboard() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.6 }}
         >
-          <DPPatternCard patterns={patterns || []} loading={loading && !patterns} />
+          <DPPatternCard
+            patterns={patterns || []}
+            loading={loading && !patterns}
+            edgeEvidenceTier={bounceTier}
+          />
         </motion.div>
       </div>
 
