@@ -208,41 +208,42 @@ def cmd_register_phylo(args: argparse.Namespace) -> int:
 
 
 def _poll_cursor_worker(w: Dict[str, Any], api_key: str) -> Dict[str, Any]:
-    import subprocess
-    from cursor_sdk import CursorClient
+    import base64
+    import urllib.request
 
-    os.environ["CURSOR_API_KEY"] = api_key
     agent_id = w["agent_id"]
-    short_suffix = agent_id.rsplit("-", 1)[-1]
     out = dict(w)
+    auth = "Basic " + base64.b64encode(f"{api_key}:".encode()).decode()
     try:
-        with CursorClient.launch_bridge(workspace=str(REPO_ROOT)) as client:
-            info = client.agents.get(agent_id)
-            out["agent_summary"] = getattr(info, "summary", None) or getattr(info, "name", None)
-            out["last_modified"] = str(getattr(info, "last_modified", ""))
-            out["poll_error"] = None
-            out.pop("run_note", None)
-        # Non-blocking GitHub PR & remote branch check for this cloud agent suffix
-        pr_proc = subprocess.run(
-            ["gh", "pr", "list", "--limit", "10", "--json", "number,title,state,headRefName,url,updatedAt"],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=10,
+        req = urllib.request.Request(
+            f"https://api.cursor.com/v0/agents/{agent_id}",
+            headers={"Authorization": auth, "Accept": "application/json"},
         )
-        if pr_proc.returncode == 0 and pr_proc.stdout.strip():
-            prs = json.loads(pr_proc.stdout)
-            for pr in prs:
-                head = pr.get("headRefName") or ""
-                if short_suffix in head or w["name"].replace("_", "-") in head:
-                    out["branch"] = head
-                    out["pr_url"] = pr.get("url")
-                    out["pr_number"] = pr.get("number")
-                    out["pr_updated_at"] = pr.get("updatedAt")
-                    # Mark completed_pr_ready only if PR updated AFTER latest wave dispatch
-                    if pr.get("updatedAt", "") > out.get("updated_at", out.get("spawned_at", "")):
-                        out["status"] = "pr_updated_ready_for_audit"
-                    break
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.loads(r.read().decode())
+        target = data.get("target") or {}
+        out["status"] = str(data.get("status") or "unknown").lower()
+        out["agent_summary"] = data.get("name")
+        out["branch"] = target.get("branchName") or out.get("branch")
+        out["pr_url"] = target.get("prUrl") or (data.get("source") or {}).get("prUrl") or out.get("pr_url")
+        out["files_changed"] = data.get("filesChanged")
+        out["lines_added"] = data.get("linesAdded")
+        out["poll_error"] = None
+
+        req_conv = urllib.request.Request(
+            f"https://api.cursor.com/v0/agents/{agent_id}/conversation",
+            headers={"Authorization": auth, "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req_conv, timeout=15) as r2:
+            conv = json.loads(r2.read().decode())
+        msgs = conv.get("messages") or []
+        assistant_msgs = [m for m in msgs if m.get("type") == "assistant_message" and m.get("text")]
+        if assistant_msgs:
+            last_text = str(assistant_msgs[-1].get("text") or "")
+            out["message_id"] = assistant_msgs[-1].get("id")
+            out["total_blocks"] = len(msgs)
+            out["final_text_tail"] = _redact(last_text[-900:])
+            out["sandbag_flags"] = detect_sandbagging(last_text)
     except Exception as exc:
         out["poll_error"] = _redact(str(exc))[:300]
     return out
