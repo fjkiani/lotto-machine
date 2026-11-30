@@ -1,0 +1,4007 @@
+{
+  "all_universe_scores": [
+    {
+      "capital_hac_se_pct": 0.14702595716699338,
+      "capital_jk_min_pct": 0.13776019507593756,
+      "capital_mean_pct": 0.17219376997438013,
+      "confirmatory": false,
+      "diagnostic_unweighted_day_p_hac": 0.03821583994133394,
+      "diagnostic_unweighted_day_p_wild": 0.0318,
+      "double_stress_capital_mean_pct": 0.12905881098992816,
+      "double_stress_equal_trade_exp_pct": 0.2692476342000735,
+      "double_stress_n_entry_days": 107,
+      "equal_day_mean_pct": 0.4045368096702605,
+      "equal_trade_exp_pct": 0.35142476876109313,
+      "equal_trade_jk_min_pct": 0.27965888896801083,
+      "frozen_rule": {
+        "candidate_id": "C006",
+        "credit_floor": 0.0,
+        "gap_floor": null,
+        "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "24h"
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": null,
+      "n_entry_days": 107,
+      "n_trades": 212,
+      "p_bonf_global9": 1.0,
+      "p_bonf_within_universe": 0.36622902391743317,
+      "p_hac": 0.12207634130581105,
+      "p_holm_global9": 0.8545343891406774,
+      "p_holm_within_universe": 0.2441526826116221,
+      "p_primary": 0.12207634130581105,
+      "p_wild": 0.1137,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "OLD_8",
+      "verdict": "DIAGNOSTIC_ONLY",
+      "win_pct": 59.905660377358494
+    },
+    {
+      "capital_hac_se_pct": 0.08005491260196308,
+      "capital_jk_min_pct": 0.055797100205924655,
+      "capital_mean_pct": 0.08153553065101718,
+      "confirmatory": false,
+      "diagnostic_unweighted_day_p_hac": 0.050998081365309145,
+      "diagnostic_unweighted_day_p_wild": 0.0417,
+      "double_stress_capital_mean_pct": 0.035992084277617686,
+      "double_stress_equal_trade_exp_pct": 0.08360523313914633,
+      "double_stress_n_entry_days": 175,
+      "equal_day_mean_pct": 0.2311534134271063,
+      "equal_trade_exp_pct": 0.1657068345979296,
+      "equal_trade_jk_min_pct": 0.11305861144365306,
+      "frozen_rule": {
+        "candidate_id": "C018",
+        "credit_floor": -2.0,
+        "gap_floor": null,
+        "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "intraday"
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": null,
+      "n_entry_days": 175,
+      "n_trades": 360,
+      "p_bonf_global9": 1.0,
+      "p_bonf_within_universe": 0.46478521950142515,
+      "p_hac": 0.15492840650047504,
+      "p_holm_global9": 0.9295704390028503,
+      "p_holm_within_universe": 0.2441526826116221,
+      "p_primary": 0.15492840650047504,
+      "p_wild": 0.1398,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "OLD_8",
+      "verdict": "DIAGNOSTIC_ONLY",
+      "win_pct": 56.111111111111114
+    },
+    {
+      "capital_hac_se_pct": 0.13743466565852017,
+      "capital_jk_min_pct": 0.17775868113390728,
+      "capital_mean_pct": 0.21691220556480487,
+      "confirmatory": false,
+      "diagnostic_unweighted_day_p_hac": 0.004046150146052611,
+      "diagnostic_unweighted_day_p_wild": 0.0033,
+      "double_stress_capital_mean_pct": 0.1750804340944028,
+      "double_stress_equal_trade_exp_pct": 0.4008728283723746,
+      "double_stress_n_entry_days": 115,
+      "equal_day_mean_pct": 0.6023265348057953,
+      "equal_trade_exp_pct": 0.4830990022041461,
+      "equal_trade_jk_min_pct": 0.39570564840805383,
+      "frozen_rule": {
+        "candidate_id": "C059",
+        "credit_floor": -2.0,
+        "gap_floor": -1.0,
+        "hypothesis": "R6_H3_PostPanic",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "first_up"
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": null,
+      "n_entry_days": 115,
+      "n_trades": 213,
+      "p_bonf_global9": 0.527711144049408,
+      "p_bonf_within_universe": 0.175903714683136,
+      "p_hac": 0.05863457156104534,
+      "p_holm_global9": 0.527711144049408,
+      "p_holm_within_universe": 0.175903714683136,
+      "p_primary": 0.05863457156104534,
+      "p_wild": 0.0432,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "OLD_8",
+      "verdict": "DIAGNOSTIC_ONLY",
+      "win_pct": 67.6056338028169
+    },
+    {
+      "capital_hac_se_pct": 0.1050395441068994,
+      "capital_jk_min_pct": -0.016273471071630685,
+      "capital_mean_pct": 0.01741218235223152,
+      "confirmatory": false,
+      "diagnostic_unweighted_day_p_hac": 0.6871457060011994,
+      "diagnostic_unweighted_day_p_wild": 0.6921,
+      "double_stress_capital_mean_pct": -0.024157139341157832,
+      "double_stress_equal_trade_exp_pct": -0.02391960818289549,
+      "double_stress_n_entry_days": 86,
+      "equal_day_mean_pct": -0.08706083991700826,
+      "equal_trade_exp_pct": 0.05813787191142686,
+      "equal_trade_jk_min_pct": -0.007129885282701902,
+      "frozen_rule": {
+        "candidate_id": "C006",
+        "credit_floor": 0.0,
+        "gap_floor": null,
+        "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "24h"
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": null,
+      "n_entry_days": 86,
+      "n_trades": 165,
+      "p_bonf_global9": 1.0,
+      "p_bonf_within_universe": 1.0,
+      "p_hac": 0.43436663629637645,
+      "p_holm_global9": 0.9295704390028503,
+      "p_holm_within_universe": 0.761246969509018,
+      "p_primary": 0.43436663629637645,
+      "p_wild": 0.4325,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "NEW_8",
+      "verdict": "DIAGNOSTIC_ONLY",
+      "win_pct": 55.757575757575765
+    },
+    {
+      "capital_hac_se_pct": 0.06557719712599017,
+      "capital_jk_min_pct": 0.006743651810682517,
+      "capital_mean_pct": 0.032912604187321094,
+      "confirmatory": false,
+      "diagnostic_unweighted_day_p_hac": 0.44073205954538025,
+      "diagnostic_unweighted_day_p_wild": 0.4512,
+      "double_stress_capital_mean_pct": -0.01252226861597331,
+      "double_stress_equal_trade_exp_pct": -0.00181977561094095,
+      "double_stress_n_entry_days": 147,
+      "equal_day_mean_pct": 0.01725746821609114,
+      "equal_trade_exp_pct": 0.0802467728507972,
+      "equal_trade_jk_min_pct": 0.026882199204518075,
+      "frozen_rule": {
+        "candidate_id": "C018",
+        "credit_floor": -2.0,
+        "gap_floor": null,
+        "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "intraday"
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": null,
+      "n_entry_days": 147,
+      "n_trades": 304,
+      "p_bonf_global9": 1.0,
+      "p_bonf_within_universe": 0.9247503622631057,
+      "p_hac": 0.3082501207543686,
+      "p_holm_global9": 0.9295704390028503,
+      "p_holm_within_universe": 0.761246969509018,
+      "p_primary": 0.3082501207543686,
+      "p_wild": 0.3009,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "NEW_8",
+      "verdict": "DIAGNOSTIC_ONLY",
+      "win_pct": 52.30263157894737
+    },
+    {
+      "capital_hac_se_pct": 0.1140532578434191,
+      "capital_jk_min_pct": 0.03750781056236676,
+      "capital_mean_pct": 0.07585235893399044,
+      "confirmatory": false,
+      "diagnostic_unweighted_day_p_hac": 0.5739234844865843,
+      "diagnostic_unweighted_day_p_wild": 0.5694,
+      "double_stress_capital_mean_pct": 0.03624505272095513,
+      "double_stress_equal_trade_exp_pct": 0.1338045280748416,
+      "double_stress_n_entry_days": 104,
+      "equal_day_mean_pct": -0.040759317846809334,
+      "equal_trade_exp_pct": 0.21592056615577943,
+      "equal_trade_jk_min_pct": 0.12590737508235056,
+      "frozen_rule": {
+        "candidate_id": "C059",
+        "credit_floor": -2.0,
+        "gap_floor": -1.0,
+        "hypothesis": "R6_H3_PostPanic",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "first_up"
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": null,
+      "n_entry_days": 104,
+      "n_trades": 185,
+      "p_bonf_global9": 1.0,
+      "p_bonf_within_universe": 0.761246969509018,
+      "p_hac": 0.25374898983633937,
+      "p_holm_global9": 0.9295704390028503,
+      "p_holm_within_universe": 0.761246969509018,
+      "p_primary": 0.25374898983633937,
+      "p_wild": 0.2334,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "NEW_8",
+      "verdict": "DIAGNOSTIC_ONLY",
+      "win_pct": 63.78378378378379
+    },
+    {
+      "capital_hac_se_pct": 0.1255524136583124,
+      "capital_jk_min_pct": 0.07644875766623949,
+      "capital_mean_pct": 0.1030952407128018,
+      "confirmatory": true,
+      "diagnostic_unweighted_day_p_hac": 0.10446298524439275,
+      "diagnostic_unweighted_day_p_wild": 0.0907,
+      "double_stress_capital_mean_pct": 0.05605606101271764,
+      "double_stress_equal_trade_exp_pct": 0.13324688785763894,
+      "double_stress_n_entry_days": 127,
+      "equal_day_mean_pct": 0.22938074219494786,
+      "equal_trade_exp_pct": 0.21536835442313088,
+      "equal_trade_jk_min_pct": 0.15766334273860624,
+      "frozen_rule": {
+        "candidate_id": "C006",
+        "credit_floor": 0.0,
+        "gap_floor": null,
+        "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "24h"
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": 3,
+      "n_entry_days": 127,
+      "n_trades": 270,
+      "p_bonf": 0.6196820775533578,
+      "p_bonf_global9": 1.0,
+      "p_bonf_within_universe": 0.6196820775533578,
+      "p_hac": 0.20656069251778594,
+      "p_holm": 0.32378778972444483,
+      "p_holm_global9": 0.9295704390028503,
+      "p_holm_within_universe": 0.32378778972444483,
+      "p_primary": 0.20656069251778594,
+      "p_wild": 0.1915,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "ALL_16",
+      "verdict": "UNPROVEN",
+      "win_pct": 56.666666666666664
+    },
+    {
+      "capital_hac_se_pct": 0.07422833302730363,
+      "capital_jk_min_pct": 0.0500313988255204,
+      "capital_mean_pct": 0.07342072253436174,
+      "confirmatory": true,
+      "diagnostic_unweighted_day_p_hac": 0.05749027733374138,
+      "diagnostic_unweighted_day_p_wild": 0.0483,
+      "double_stress_capital_mean_pct": 0.023714371907639368,
+      "double_stress_equal_trade_exp_pct": 0.06277667814434253,
+      "double_stress_n_entry_days": 203,
+      "equal_day_mean_pct": 0.18230544912449337,
+      "equal_trade_exp_pct": 0.14486973288727092,
+      "equal_trade_jk_min_pct": 0.10062643467186913,
+      "frozen_rule": {
+        "candidate_id": "C018",
+        "credit_floor": -2.0,
+        "gap_floor": null,
+        "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "intraday"
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": 3,
+      "n_entry_days": 203,
+      "n_trades": 452,
+      "p_bonf": 0.4856816845866673,
+      "p_bonf_global9": 1.0,
+      "p_bonf_within_universe": 0.4856816845866673,
+      "p_hac": 0.16189389486222241,
+      "p_holm": 0.32378778972444483,
+      "p_holm_global9": 0.9295704390028503,
+      "p_holm_within_universe": 0.32378778972444483,
+      "p_primary": 0.16189389486222241,
+      "p_wild": 0.1518,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "ALL_16",
+      "verdict": "UNPROVEN",
+      "win_pct": 56.63716814159292
+    },
+    {
+      "capital_hac_se_pct": 0.12319453199907496,
+      "capital_jk_min_pct": 0.14968238721616026,
+      "capital_mean_pct": 0.18413392111582516,
+      "confirmatory": true,
+      "diagnostic_unweighted_day_p_hac": 0.06366085717356208,
+      "diagnostic_unweighted_day_p_wild": 0.053,
+      "double_stress_capital_mean_pct": 0.13930682619711296,
+      "double_stress_equal_trade_exp_pct": 0.32117994308146924,
+      "double_stress_n_entry_days": 140,
+      "equal_day_mean_pct": 0.3148366387219589,
+      "equal_trade_exp_pct": 0.40337280910495676,
+      "equal_trade_jk_min_pct": 0.33100271575619755,
+      "frozen_rule": {
+        "candidate_id": "C059",
+        "credit_floor": -2.0,
+        "gap_floor": -1.0,
+        "hypothesis": "R6_H3_PostPanic",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "first_up"
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": 3,
+      "n_entry_days": 140,
+      "n_trades": 277,
+      "p_bonf": 0.20590499458047706,
+      "p_bonf_global9": 0.6177149837414312,
+      "p_bonf_within_universe": 0.20590499458047706,
+      "p_hac": 0.06863499819349235,
+      "p_holm": 0.20590499458047706,
+      "p_holm_global9": 0.5490799855479388,
+      "p_holm_within_universe": 0.20590499458047706,
+      "p_primary": 0.06863499819349235,
+      "p_wild": 0.0541,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "ALL_16",
+      "verdict": "UNPROVEN",
+      "win_pct": 66.4259927797834
+    }
+  ],
+  "confirmatory_scores": [
+    {
+      "capital_hac_se_pct": 0.1255524136583124,
+      "capital_jk_min_pct": 0.07644875766623949,
+      "capital_mean_pct": 0.1030952407128018,
+      "confirmatory": true,
+      "diagnostic_unweighted_day_p_hac": 0.10446298524439275,
+      "diagnostic_unweighted_day_p_wild": 0.0907,
+      "double_stress_capital_mean_pct": 0.05605606101271764,
+      "double_stress_equal_trade_exp_pct": 0.13324688785763894,
+      "double_stress_n_entry_days": 127,
+      "equal_day_mean_pct": 0.22938074219494786,
+      "equal_trade_exp_pct": 0.21536835442313088,
+      "equal_trade_jk_min_pct": 0.15766334273860624,
+      "frozen_rule": {
+        "candidate_id": "C006",
+        "credit_floor": 0.0,
+        "gap_floor": null,
+        "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "24h"
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": 3,
+      "n_entry_days": 127,
+      "n_trades": 270,
+      "p_bonf": 0.6196820775533578,
+      "p_bonf_global9": 1.0,
+      "p_bonf_within_universe": 0.6196820775533578,
+      "p_hac": 0.20656069251778594,
+      "p_holm": 0.32378778972444483,
+      "p_holm_global9": 0.9295704390028503,
+      "p_holm_within_universe": 0.32378778972444483,
+      "p_primary": 0.20656069251778594,
+      "p_wild": 0.1915,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "ALL_16",
+      "verdict": "UNPROVEN",
+      "win_pct": 56.666666666666664
+    },
+    {
+      "capital_hac_se_pct": 0.07422833302730363,
+      "capital_jk_min_pct": 0.0500313988255204,
+      "capital_mean_pct": 0.07342072253436174,
+      "confirmatory": true,
+      "diagnostic_unweighted_day_p_hac": 0.05749027733374138,
+      "diagnostic_unweighted_day_p_wild": 0.0483,
+      "double_stress_capital_mean_pct": 0.023714371907639368,
+      "double_stress_equal_trade_exp_pct": 0.06277667814434253,
+      "double_stress_n_entry_days": 203,
+      "equal_day_mean_pct": 0.18230544912449337,
+      "equal_trade_exp_pct": 0.14486973288727092,
+      "equal_trade_jk_min_pct": 0.10062643467186913,
+      "frozen_rule": {
+        "candidate_id": "C018",
+        "credit_floor": -2.0,
+        "gap_floor": null,
+        "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "intraday"
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": 3,
+      "n_entry_days": 203,
+      "n_trades": 452,
+      "p_bonf": 0.4856816845866673,
+      "p_bonf_global9": 1.0,
+      "p_bonf_within_universe": 0.4856816845866673,
+      "p_hac": 0.16189389486222241,
+      "p_holm": 0.32378778972444483,
+      "p_holm_global9": 0.9295704390028503,
+      "p_holm_within_universe": 0.32378778972444483,
+      "p_primary": 0.16189389486222241,
+      "p_wild": 0.1518,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "ALL_16",
+      "verdict": "UNPROVEN",
+      "win_pct": 56.63716814159292
+    },
+    {
+      "capital_hac_se_pct": 0.12319453199907496,
+      "capital_jk_min_pct": 0.14968238721616026,
+      "capital_mean_pct": 0.18413392111582516,
+      "confirmatory": true,
+      "diagnostic_unweighted_day_p_hac": 0.06366085717356208,
+      "diagnostic_unweighted_day_p_wild": 0.053,
+      "double_stress_capital_mean_pct": 0.13930682619711296,
+      "double_stress_equal_trade_exp_pct": 0.32117994308146924,
+      "double_stress_n_entry_days": 140,
+      "equal_day_mean_pct": 0.3148366387219589,
+      "equal_trade_exp_pct": 0.40337280910495676,
+      "equal_trade_jk_min_pct": 0.33100271575619755,
+      "frozen_rule": {
+        "candidate_id": "C059",
+        "credit_floor": -2.0,
+        "gap_floor": -1.0,
+        "hypothesis": "R6_H3_PostPanic",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "first_up"
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "independently_untouched_holdout": false,
+      "m_confirmatory": 3,
+      "n_entry_days": 140,
+      "n_trades": 277,
+      "p_bonf": 0.20590499458047706,
+      "p_bonf_global9": 0.6177149837414312,
+      "p_bonf_within_universe": 0.20590499458047706,
+      "p_hac": 0.06863499819349235,
+      "p_holm": 0.20590499458047706,
+      "p_holm_global9": 0.5490799855479388,
+      "p_holm_within_universe": 0.20590499458047706,
+      "p_primary": 0.06863499819349235,
+      "p_wild": 0.0541,
+      "passes_requested_numeric_gates": false,
+      "scope_note": "Numeric historical gate only; 2018\u20132026 outcomes and structural motivations were previously exposed.",
+      "universe": "ALL_16",
+      "verdict": "UNPROVEN",
+      "win_pct": 66.4259927797834
+    }
+  ],
+  "contract": {
+    "bootstrap": {
+      "n": 9999,
+      "seed": 441,
+      "weights": "null-centered Rademacher by entry day"
+    },
+    "confirmatory_universe": "ALL_16",
+    "credit_floors_pct": [
+      -4.0,
+      -2.0,
+      0.0
+    ],
+    "diagnostic_universes": [
+      "OLD_8",
+      "NEW_8"
+    ],
+    "discovery_end": "2016-12-31",
+    "discovery_start": "2008-01-02",
+    "evaluation_end": "2026-11-27",
+    "evaluation_start": "2017-01-01",
+    "fallback": "if no >=50-day candidate, most entry days then same objective/ties; flag insufficient discovery",
+    "gap_floors_pct": [
+      null,
+      -2.0,
+      -1.0
+    ],
+    "gap_timing": "signal-day Open[t]/Close[t-1]-1 only",
+    "h3_trigger": "same panic trigger as H2; credit/rate/gap selected only in discovery",
+    "hac": {
+      "lags": [
+        0,
+        5,
+        20
+      ],
+      "selection": "maximum Bartlett/Newey-West SE on event-day sequence"
+    },
+    "hypotheses": [
+      "R6_H1_CreditRateGated_VolScaled_24h",
+      "R6_H2_PostPanic_Intraday_OpenToClose",
+      "R6_H3_PostPanic"
+    ],
+    "m": 3,
+    "objective": "mean capital-weighted R_d minus 0.5*max-HAC-SE, ZERO cash 2x stress, >=50 entry days",
+    "primary_outcome": "R_d = sum realized net_PnL of trades entered d / account equity immediately before first entry d; equals sum entry-notional weights times net trade returns.",
+    "prior_exposure": "2018-2026 already examined under earlier rules; structural motivation is outcome-informed. Within-run freeze is not independent prospective validation.",
+    "rate_floors_pct": [
+      -3.0,
+      -1.5,
+      0.0
+    ],
+    "schema": "round6_contract/v1",
+    "sizing": "0.3333*min(1,22/VIX_signal), three slots, cash constrained including fees",
+    "source_base_commit": "28812f8d0d3fdcf08aca67596ffcf55b239f06f3",
+    "tie_break": "objective within 1e-12: permissive credit then rate floor; gap off,-2,-1; overnight before first_up; candidate ID"
+  },
+  "decomposition_evaluation": null,
+  "execution_environment": {
+    "packages": {
+      "numpy": "2.4.6",
+      "pandas": "3.1.1",
+      "pytest": "9.2.0",
+      "scipy": "1.15.0",
+      "yfinance": "1.8.0"
+    },
+    "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
+    "python": "3.11.13 (main, Oct  7 2025, 15:34:32) [Clang 20.1.4 ]"
+  },
+  "freeze_selected": {
+    "R6_H1_CreditRateGated_VolScaled_24h": {
+      "discovery_metrics": {
+        "capital_hac_se_pct": 0.10594060779371554,
+        "capital_jk_min_pct": 0.06564792953703735,
+        "capital_mean_pct": 0.08624100558150427,
+        "equal_day_mean_pct": 0.0039351966710630334,
+        "equal_trade_exp_pct": 0.14522188747538797,
+        "equal_trade_jk_min_pct": 0.09748158369014112,
+        "n_entry_days": 116,
+        "n_trades": 250,
+        "win_pct": 53.2
+      },
+      "insufficient_discovery_days": false,
+      "objective": 0.0332707016846465,
+      "rule": {
+        "candidate_id": "C006",
+        "credit_floor": 0.0,
+        "gap_floor": null,
+        "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "24h"
+      }
+    },
+    "R6_H2_PostPanic_Intraday_OpenToClose": {
+      "discovery_metrics": {
+        "capital_hac_se_pct": 0.0667728449630969,
+        "capital_jk_min_pct": -0.026138587849915396,
+        "capital_mean_pct": -0.002305248706333792,
+        "equal_day_mean_pct": -0.02637030120067394,
+        "equal_trade_exp_pct": 0.019002520118113955,
+        "equal_trade_jk_min_pct": -0.029969245445101586,
+        "n_entry_days": 169,
+        "n_trades": 371,
+        "win_pct": 47.97843665768194
+      },
+      "insufficient_discovery_days": false,
+      "objective": -0.035691671187882246,
+      "rule": {
+        "candidate_id": "C018",
+        "credit_floor": -2.0,
+        "gap_floor": null,
+        "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "intraday"
+      }
+    },
+    "R6_H3_PostPanic": {
+      "discovery_metrics": {
+        "capital_hac_se_pct": 0.08826830251770058,
+        "capital_jk_min_pct": 0.10617353375635186,
+        "capital_mean_pct": 0.1328932965726336,
+        "equal_day_mean_pct": 0.1694624473705689,
+        "equal_trade_exp_pct": 0.28224406748596653,
+        "equal_trade_jk_min_pct": 0.21952614093633183,
+        "n_entry_days": 132,
+        "n_trades": 241,
+        "win_pct": 59.75103734439834
+      },
+      "insufficient_discovery_days": false,
+      "objective": 0.08875914531378332,
+      "rule": {
+        "candidate_id": "C059",
+        "credit_floor": -2.0,
+        "gap_floor": -1.0,
+        "hypothesis": "R6_H3_PostPanic",
+        "rate_floor": -3.0,
+        "sizing": "inverse_vix",
+        "variant": "first_up"
+      }
+    }
+  },
+  "freeze_sha256": "6d8421b1ef678595946f637a638346dfcfbe0ab6ac3a7318c688c6ff68f6d094",
+  "git": {
+    "branch": "research/edge-exploit-round6",
+    "commit": "0505802d2eeaaf9d9ba09fd15c23a859fdc2539d",
+    "status": ""
+  },
+  "headline": "All three confirmatory hypotheses remain UNPROVEN.",
+  "independent_audit": null,
+  "portfolio_scores": [
+    {
+      "cagr_pct": 1.774250839931213,
+      "calmar": 0.16897618458588737,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 119013.15329182919,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -5.192040170402679,
+          "sessions": 251,
+          "within_window_max_dd_pct": -9.670471724702079
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -10.500005336724804,
+      "max_positions": 3,
+      "minimum_cash": 1125.6493868449688,
+      "sharpe": 0.4052285137849279,
+      "sortino": 0.5394916452655294,
+      "time_in_market_pct": 7.309236947791165,
+      "total_return_pct": 19.013153291829198,
+      "universe": "OLD_8",
+      "worst_day_pct": -6.76156941890752,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.063619267682576,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.6811594959459941,
+        "2019": 0.0,
+        "2020": 14.685008422116109,
+        "2021": 3.012268351181735,
+        "2022": -5.192040170402679,
+        "2023": 2.3660378459072984,
+        "2024": 0.14555962025961655,
+        "2025": 1.640424814880559,
+        "2026": 3.7202961815408386
+      }
+    },
+    {
+      "cagr_pct": 1.3014027473904122,
+      "calmar": 0.11170444490768017,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 113652.2547370857,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -6.108194194855365,
+          "sessions": 251,
+          "within_window_max_dd_pct": -10.120024406748263
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -11.650411480635137,
+      "max_positions": 3,
+      "minimum_cash": 1045.7507704283853,
+      "sharpe": 0.3043399818497429,
+      "sortino": 0.39807970272615323,
+      "time_in_market_pct": 7.309236947791165,
+      "total_return_pct": 13.652254737085713,
+      "universe": "OLD_8",
+      "worst_day_pct": -6.823551067834255,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.315367386868868,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.764851847834814,
+        "2019": 0.0,
+        "2020": 12.362763044836367,
+        "2021": 2.0205756478451464,
+        "2022": -6.108194194855399,
+        "2023": 2.3113904491009363,
+        "2024": 0.06760401933412208,
+        "2025": 1.4832831244614653,
+        "2026": 3.457334006640167
+      }
+    },
+    {
+      "cagr_pct": 4.18816161447535,
+      "calmar": 0.4022709226195713,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 150090.89535977485,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648261523,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.043640534507083384
+        },
+        "YEAR_2022": {
+          "return_pct": -3.897756829418386,
+          "sessions": 251,
+          "within_window_max_dd_pct": -9.550923597407335
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -10.411295917692032,
+      "max_positions": 3,
+      "minimum_cash": 1395.722195533228,
+      "sharpe": 0.912627996067307,
+      "sortino": 1.2161469798977835,
+      "time_in_market_pct": 7.309236947791165,
+      "total_return_pct": 50.09089535977485,
+      "universe": "OLD_8",
+      "worst_day_pct": -6.765702675695174,
+      "worst_month": "2022-06",
+      "worst_month_pct": -8.973610858561676,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 0.02695662198524129,
+        "2019": 2.0317712688680434,
+        "2020": 15.167265873991598,
+        "2021": 2.9249710945166596,
+        "2022": -3.8977568294181975,
+        "2023": 7.426550332486648,
+        "2024": 5.322713879695984,
+        "2025": 5.839586272496322,
+        "2026": 7.113510218443175
+      }
+    },
+    {
+      "cagr_pct": 3.704096177059313,
+      "calmar": 0.3223602463481522,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 143330.08261631473,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648270405,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450706118
+        },
+        "YEAR_2022": {
+          "return_pct": -4.826419182724773,
+          "sessions": 251,
+          "within_window_max_dd_pct": -9.90744499876648
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -11.49054890924377,
+      "max_positions": 3,
+      "minimum_cash": 1296.653642793266,
+      "sharpe": 0.8122360068921688,
+      "sortino": 1.0636431209960349,
+      "time_in_market_pct": 7.309236947791165,
+      "total_return_pct": 43.330082616314726,
+      "universe": "OLD_8",
+      "worst_day_pct": -6.827677308649482,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.22560522264817,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -0.05818973662764515,
+        "2019": 2.031771268868243,
+        "2020": 12.835251992888042,
+        "2021": 1.9341206857312887,
+        "2022": -4.826419182724518,
+        "2023": 7.369201416311899,
+        "2024": 5.2407230414473815,
+        "2025": 5.675950041472078,
+        "2026": 6.841933197554728
+      }
+    },
+    {
+      "cagr_pct": 1.3519419814641331,
+      "calmar": 0.15589585338836695,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 114214.69113137541,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": 1.910265984470172,
+          "sessions": 251,
+          "within_window_max_dd_pct": -8.672084292685977
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -8.672084292685977,
+      "max_positions": 3,
+      "minimum_cash": 96160.68817604636,
+      "sharpe": 0.3247438002058708,
+      "sortino": 0.4635320896669105,
+      "time_in_market_pct": 7.028112449799197,
+      "total_return_pct": 14.214691131375412,
+      "universe": "OLD_8",
+      "worst_day_pct": -4.183663043379838,
+      "worst_month": "2022-06",
+      "worst_month_pct": -7.002313534824989,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -0.7416384119850683,
+        "2019": 0.0,
+        "2020": 10.009289371548679,
+        "2021": 0.3686340851913439,
+        "2022": 1.910265984470172,
+        "2023": 0.23414729054600514,
+        "2024": -0.9935341900636496,
+        "2025": 5.411688762259392,
+        "2026": -2.2444260251153203
+      }
+    },
+    {
+      "cagr_pct": 0.5391786783692565,
+      "calmar": 0.05890682096662259,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 105466.26438061472,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -0.3437686946274998,
+          "sessions": 251,
+          "within_window_max_dd_pct": -9.153077173775214
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -9.153077173775214,
+      "max_positions": 3,
+      "minimum_cash": 94820.26468805241,
+      "sharpe": 0.143502701006739,
+      "sortino": 0.19770505325773088,
+      "time_in_market_pct": 7.028112449799197,
+      "total_return_pct": 5.466264380614727,
+      "universe": "OLD_8",
+      "worst_day_pct": -4.245110067330327,
+      "worst_month": "2022-06",
+      "worst_month_pct": -7.481332439733224,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.389832536471014,
+        "2019": 0.0,
+        "2020": 7.366650727796764,
+        "2021": -0.7422643444991439,
+        "2022": -0.3437686946274998,
+        "2023": 0.07388873795259876,
+        "2024": -1.2396615022563506,
+        "2025": 4.948336602278469,
+        "2026": -2.9099481381596015
+      }
+    },
+    {
+      "cagr_pct": 3.766632902901801,
+      "calmar": 0.4383705803078865,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 144187.8312144969,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450705008
+        },
+        "YEAR_2022": {
+          "return_pct": 3.383455782835476,
+          "sessions": 251,
+          "within_window_max_dd_pct": -8.59234873895126
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -8.59234873895126,
+      "max_positions": 3,
+      "minimum_cash": 99932.54768473191,
+      "sharpe": 0.8538818234998312,
+      "sortino": 1.223218859241126,
+      "time_in_market_pct": 7.028112449799197,
+      "total_return_pct": 44.187831214496896,
+      "universe": "OLD_8",
+      "worst_day_pct": -4.162739104355717,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.904251762167024,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 0.8964632966599551,
+        "2019": 2.0317712688680434,
+        "2020": 10.521907392209616,
+        "2021": 0.21647244627156503,
+        "2022": 3.383455782835587,
+        "2023": 5.2005588329001595,
+        "2024": 4.163145089451592,
+        "2025": 9.771799108843293,
+        "2026": 1.033017268715719
+      }
+    },
+    {
+      "cagr_pct": 2.9345058318663186,
+      "calmar": 0.32340575765540047,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 133143.57389054933,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648263743,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.043640534507083384
+        },
+        "YEAR_2022": {
+          "return_pct": 1.096844927621543,
+          "sessions": 251,
+          "within_window_max_dd_pct": -9.073758776407226
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -9.073758776407226,
+      "max_positions": 3,
+      "minimum_cash": 99448.73696640169,
+      "sharpe": 0.6733545147437086,
+      "sortino": 0.931251137648879,
+      "time_in_market_pct": 7.028112449799197,
+      "total_return_pct": 33.14357389054934,
+      "universe": "OLD_8",
+      "worst_day_pct": -4.224199546829843,
+      "worst_month": "2022-06",
+      "worst_month_pct": -7.383773509292935,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 0.23756304118793814,
+        "2019": 2.0317712688681544,
+        "2020": 7.866960333481843,
+        "2021": -0.8927475827906095,
+        "2022": 1.0968449276216319,
+        "2023": 5.032359664388775,
+        "2024": 3.9042031169792324,
+        "2025": 9.289279707783793,
+        "2026": 0.3451827421696363
+      }
+    },
+    {
+      "cagr_pct": 2.417722189618532,
+      "calmar": 0.2005623236663167,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 126673.54384007686,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": 1.3886683254737076,
+          "sessions": 251,
+          "within_window_max_dd_pct": -12.054717682873427
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -12.054717682873427,
+      "max_positions": 3,
+      "minimum_cash": 1242.601643901835,
+      "sharpe": 0.46885903272518314,
+      "sortino": 0.6764883208677346,
+      "time_in_market_pct": 10.32128514056225,
+      "total_return_pct": 26.673543840076853,
+      "universe": "OLD_8",
+      "worst_day_pct": -4.3656297407177025,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.694782481965946,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": 1.5405178037722012,
+        "2019": 0.0,
+        "2020": 15.132050415412145,
+        "2021": 1.5577968570182232,
+        "2022": 1.3886683254736853,
+        "2023": -1.2468965868194903,
+        "2024": 0.5974171749961732,
+        "2025": 5.044985931928303,
+        "2026": 0.8404343213361365
+      }
+    },
+    {
+      "cagr_pct": 1.9217187508056677,
+      "calmar": 0.15691956931382453,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 120730.9578897131,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": 0.23752009047370848,
+          "sessions": 251,
+          "within_window_max_dd_pct": -12.246520680683293
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -12.246520680683293,
+      "max_positions": 3,
+      "minimum_cash": 1153.7975399416973,
+      "sharpe": 0.3788757934230371,
+      "sortino": 0.540077654913859,
+      "time_in_market_pct": 10.32128514056225,
+      "total_return_pct": 20.73095788971311,
+      "universe": "OLD_8",
+      "worst_day_pct": -4.421841835350615,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.885675212136302,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": 1.0167696973573337,
+        "2019": 0.0,
+        "2020": 13.434346474819048,
+        "2021": 0.9254742928649362,
+        "2022": 0.23752009047359746,
+        "2023": -1.3795042038931005,
+        "2024": 0.37266369867943183,
+        "2025": 4.783330798590435,
+        "2026": 0.40946504815051465
+      }
+    },
+    {
+      "cagr_pct": 4.808910603453587,
+      "calmar": 0.4014764756018315,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 159179.7422800316,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648265964,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450707228
+        },
+        "YEAR_2022": {
+          "return_pct": 2.7276368226999637,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.9780632134045
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -11.9780632134045,
+      "max_positions": 3,
+      "minimum_cash": 1536.1413681123013,
+      "sharpe": 0.8951650428805433,
+      "sortino": 1.2934947851608019,
+      "time_in_market_pct": 10.32128514056225,
+      "total_return_pct": 59.17974228003162,
+      "universe": "OLD_8",
+      "worst_day_pct": -4.357917684290802,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.611107976743927,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 3.2128089502967416,
+        "2019": 2.031771268867999,
+        "2020": 15.597617767002458,
+        "2021": 1.4723119637520599,
+        "2022": 2.727636822700208,
+        "2023": 3.550582489610865,
+        "2024": 5.770253061540043,
+        "2025": 9.362339365161287,
+        "2026": 4.05397597938737
+      }
+    },
+    {
+      "cagr_pct": 4.301320055629221,
+      "calmar": 0.35343554215482403,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 151712.10921929788,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648263743,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.043640534507083384
+        },
+        "YEAR_2022": {
+          "return_pct": 1.5612860765755299,
+          "sessions": 251,
+          "within_window_max_dd_pct": -12.170026900534548
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -12.170026900534548,
+      "max_positions": 3,
+      "minimum_cash": 1426.358469282568,
+      "sharpe": 0.8048902931294413,
+      "sortino": 1.1491947429229696,
+      "time_in_market_pct": 10.32128514056225,
+      "total_return_pct": 51.71210921929787,
+      "universe": "OLD_8",
+      "worst_day_pct": -4.4141383299790675,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.802172404403775,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 2.680423889868866,
+        "2019": 2.0317712688682876,
+        "2020": 13.893044563597368,
+        "2021": 0.8405250320136171,
+        "2022": 1.5612860765757297,
+        "2023": 3.4115134935886138,
+        "2024": 5.533933548940895,
+        "2025": 9.089926767244627,
+        "2026": 3.609249799733605
+      }
+    },
+    {
+      "cagr_pct": 0.11358041393332297,
+      "calmar": 0.011321537105578343,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 101129.84000556692,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -2.7424692103939385,
+          "sessions": 251,
+          "within_window_max_dd_pct": -5.989241851909089
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -10.032243225821313,
+      "max_positions": 3,
+      "minimum_cash": 956.2510311947044,
+      "sharpe": 0.05601673457288945,
+      "sortino": 0.07743825123600596,
+      "time_in_market_pct": 5.943775100401607,
+      "total_return_pct": 1.1298400055669289,
+      "universe": "NEW_8",
+      "worst_day_pct": -2.9542700990675352,
+      "worst_month": "2022-06",
+      "worst_month_pct": -5.365239098285923,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.1149940140126713,
+        "2019": 0.0,
+        "2020": -2.949852142769549,
+        "2021": 1.2420064178773726,
+        "2022": -2.7424692103939385,
+        "2023": 1.1855031474935274,
+        "2024": 0.10853665553125502,
+        "2025": -0.4643837868231193,
+        "2026": 6.145301194998365
+      }
+    },
+    {
+      "cagr_pct": -0.24716393914331336,
+      "calmar": -0.020449430422935004,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 97580.46039536415,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -3.375925144767522,
+          "sessions": 251,
+          "within_window_max_dd_pct": -6.221473920924881
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -12.08659283077671,
+      "max_positions": 3,
+      "minimum_cash": 897.630974618176,
+      "sharpe": -0.07971518619726986,
+      "sortino": -0.10728281439383626,
+      "time_in_market_pct": 5.943775100401607,
+      "total_return_pct": -2.4195396046358564,
+      "universe": "NEW_8",
+      "worst_day_pct": -3.0199054785128854,
+      "worst_month": "2022-06",
+      "worst_month_pct": -5.540271974319855,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.1776217640366626,
+        "2019": 0.0,
+        "2020": -4.3209845732110175,
+        "2021": 0.43968892439263385,
+        "2022": -3.375925144767522,
+        "2023": 1.1313354070791037,
+        "2024": -0.022632129459154715,
+        "2025": -0.5902164836097068,
+        "2026": 5.799493211476103
+      }
+    },
+    {
+      "cagr_pct": 2.488133976824325,
+      "calmar": 0.24776388648481792,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 127538.11926882941,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648270405,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450707228
+        },
+        "YEAR_2022": {
+          "return_pct": -1.4175465514222219,
+          "sessions": 251,
+          "within_window_max_dd_pct": -5.948740076521997
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -10.042359328976659,
+      "max_positions": 3,
+      "minimum_cash": 1185.6842873999703,
+      "sharpe": 0.9320986189990372,
+      "sortino": 1.293685522185756,
+      "time_in_market_pct": 5.943775100401607,
+      "total_return_pct": 27.53811926882941,
+      "universe": "NEW_8",
+      "worst_day_pct": -2.952628003795854,
+      "worst_month": "2022-06",
+      "worst_month_pct": -5.274851641761302,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 0.6029582287158552,
+        "2019": 2.03177126886791,
+        "2020": -2.536623867713561,
+        "2021": 1.1665011123633606,
+        "2022": -1.4175465514220997,
+        "2023": 6.18765535455168,
+        "2024": 5.283777496497399,
+        "2025": 3.655414814863134,
+        "2026": 9.596344241455235
+      }
+    },
+    {
+      "cagr_pct": 2.1188316548843122,
+      "calmar": 0.17516102874430772,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 123061.86227854723,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648261523,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450711669
+        },
+        "YEAR_2022": {
+          "return_pct": -2.059630626159148,
+          "sessions": 251,
+          "within_window_max_dd_pct": -6.167318241626207
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -12.096478709184154,
+      "max_positions": 3,
+      "minimum_cash": 1112.9994429895742,
+      "sharpe": 0.7968323769696551,
+      "sortino": 1.0772280160060972,
+      "time_in_market_pct": 5.943775100401607,
+      "total_return_pct": 23.06186227854723,
+      "universe": "NEW_8",
+      "worst_day_pct": -3.0182671235496117,
+      "worst_month": "2022-06",
+      "worst_month_pct": -5.450049126724377,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 0.5392424322025136,
+        "2019": 2.0317712688681544,
+        "2020": -3.913598468904189,
+        "2021": 0.3647846971889246,
+        "2022": -2.0596306261591146,
+        "2023": 6.130809806804827,
+        "2024": 5.145822552104851,
+        "2025": 3.5243749598161678,
+        "2026": 9.239280502081538
+      }
+    },
+    {
+      "cagr_pct": 0.4433354458722505,
+      "calmar": 0.07249617024832289,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 104475.39436289888,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": 2.123095848872203,
+          "sessions": 251,
+          "within_window_max_dd_pct": -4.602574617221178
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -6.115294702515772,
+      "max_positions": 3,
+      "minimum_cash": 96206.189555338,
+      "sharpe": 0.16004892662942352,
+      "sortino": 0.25145221978240956,
+      "time_in_market_pct": 5.903614457831325,
+      "total_return_pct": 4.475394362898877,
+      "universe": "NEW_8",
+      "worst_day_pct": -2.0665069515150902,
+      "worst_month": "2026-11",
+      "worst_month_pct": -4.181639156485339,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -0.48889873187966115,
+        "2019": 0.0,
+        "2020": -1.3380321540179652,
+        "2021": 2.2087795407145006,
+        "2022": 2.1230958488722695,
+        "2023": 0.2506847557114611,
+        "2024": -0.7811415565718849,
+        "2025": 2.4559208139773414,
+        "2026": 0.037286798682800715
+      }
+    },
+    {
+      "cagr_pct": -0.23207627422396904,
+      "calmar": -0.02510220593083966,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 97726.6343366066,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": 0.35902087878971756,
+          "sessions": 251,
+          "within_window_max_dd_pct": -4.900542163782617
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -9.245254176600016,
+      "max_positions": 3,
+      "minimum_cash": 92809.52270568344,
+      "sharpe": -0.06100442903834859,
+      "sortino": -0.09084118588079769,
+      "time_in_market_pct": 5.903614457831325,
+      "total_return_pct": -2.2733656633934007,
+      "universe": "NEW_8",
+      "worst_day_pct": -2.1408605178532603,
+      "worst_month": "2026-11",
+      "worst_month_pct": -4.435793117611075,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.0892217089669587,
+        "2019": 0.0,
+        "2020": -3.0891772345917556,
+        "2021": 1.2792670612930435,
+        "2022": 0.35902087878967315,
+        "2023": 0.14366069174664986,
+        "2024": -1.055747384213701,
+        "2025": 2.0343493868706597,
+        "2026": -0.7890422571039446
+      }
+    },
+    {
+      "cagr_pct": 2.839973792503514,
+      "calmar": 0.546143281598739,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 131938.30852789106,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450707228
+        },
+        "YEAR_2022": {
+          "return_pct": 3.596755769549964,
+          "sessions": 251,
+          "within_window_max_dd_pct": -4.618792282321826
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -5.200052601928906,
+      "max_positions": 3,
+      "minimum_cash": 99978.12306219725,
+      "sharpe": 0.930358426316214,
+      "sortino": 1.4726852523840985,
+      "time_in_market_pct": 5.903614457831325,
+      "total_return_pct": 31.938308527891056,
+      "universe": "NEW_8",
+      "worst_day_pct": -2.066506951515079,
+      "worst_month": "2026-11",
+      "worst_month_pct": -3.8902371679333636,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 1.170574750343789,
+        "2019": 2.031771268868199,
+        "2020": -0.8799767849188123,
+        "2021": 2.0848662830532882,
+        "2022": 3.5967557695498975,
+        "2023": 5.214171605593809,
+        "2024": 4.397474632271092,
+        "2025": 6.687126946708322,
+        "2026": 3.3816895617610587
+      }
+    },
+    {
+      "cagr_pct": 2.148447238673401,
+      "calmar": 0.33994367469389647,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 123415.54707941785,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450707228
+        },
+        "YEAR_2022": {
+          "return_pct": 1.80723781055121,
+          "sessions": 251,
+          "within_window_max_dd_pct": -4.916708301499617
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -6.320009456295894,
+      "max_positions": 3,
+      "minimum_cash": 97199.74017182282,
+      "sharpe": 0.7109095573214034,
+      "sortino": 1.0668668101530472,
+      "time_in_market_pct": 5.903614457831325,
+      "total_return_pct": 23.415547079417863,
+      "universe": "NEW_8",
+      "worst_day_pct": -2.1408605178532603,
+      "worst_month": "2026-11",
+      "worst_month_pct": -4.145164059935913,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 0.5602329849639931,
+        "2019": 2.0317712688683542,
+        "2020": -2.6392509469242986,
+        "2021": 1.1564783236118537,
+        "2022": 1.8072378105513431,
+        "2023": 5.10184913604157,
+        "2024": 4.108540616236045,
+        "2025": 6.248143798555916,
+        "2026": 2.527736831177063
+      }
+    },
+    {
+      "cagr_pct": 0.7218247980700809,
+      "calmar": 0.08772996817873409,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 107377.96203828498,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -3.048781179013227,
+          "sessions": 251,
+          "within_window_max_dd_pct": -7.247319893066761
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -8.227801890905651,
+      "max_positions": 3,
+      "minimum_cash": 1019.5893036478956,
+      "sharpe": 0.22115983150388288,
+      "sortino": 0.303327781731503,
+      "time_in_market_pct": 9.236947791164658,
+      "total_return_pct": 7.37796203828498,
+      "universe": "NEW_8",
+      "worst_day_pct": -3.540024961983468,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.305142928156937,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": 3.290162332865365,
+        "2019": 0.0,
+        "2020": -0.6604739650162728,
+        "2021": 1.0491828656006952,
+        "2022": -3.048781179013249,
+        "2023": 1.2335415480474898,
+        "2024": -0.40761857834366033,
+        "2025": 2.9559170207982266,
+        "2026": 2.9072980828166006
+      }
+    },
+    {
+      "cagr_pct": 0.3039449360624724,
+      "calmar": 0.029397899163168647,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 103049.24662569273,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -3.9095953946370665,
+          "sessions": 251,
+          "within_window_max_dd_pct": -7.6539207147618304
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -10.339001925799918,
+      "max_positions": 3,
+      "minimum_cash": 953.2783017099136,
+      "sharpe": 0.10367057763691805,
+      "sortino": 0.1398708683458647,
+      "time_in_market_pct": 9.236947791164658,
+      "total_return_pct": 3.0492466256927253,
+      "universe": "NEW_8",
+      "worst_day_pct": -3.540913046591765,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.397183738268453,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": 2.7640910893590442,
+        "2019": 0.0,
+        "2020": -1.6971974312727123,
+        "2021": 0.4411986270136614,
+        "2022": -3.9095953946370443,
+        "2023": 1.1524232668436385,
+        "2024": -0.6572680847646062,
+        "2025": 2.7187500498234707,
+        "2026": 2.3961224383221458
+      }
+    },
+    {
+      "cagr_pct": 3.081679465126008,
+      "calmar": 0.3979745611147619,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 135039.71782523795,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450706118
+        },
+        "YEAR_2022": {
+          "return_pct": -1.7672923642567895,
+          "sessions": 251,
+          "within_window_max_dd_pct": -7.183096808581779
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -7.743408162808074,
+      "max_positions": 3,
+      "minimum_cash": 1261.4109680050897,
+      "sharpe": 0.8748957213743688,
+      "sortino": 1.204389352132248,
+      "time_in_market_pct": 9.236947791164658,
+      "total_return_pct": 35.03971782523796,
+      "universe": "NEW_8",
+      "worst_day_pct": -3.5388487443172134,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.214309437706833,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 4.987161871163415,
+        "2019": 2.0317712688680656,
+        "2020": -0.2504191906971709,
+        "2021": 0.973913845126062,
+        "2022": -1.7672923642565785,
+        "2023": 6.223005116170022,
+        "2024": 4.7238662485797445,
+        "2025": 7.194079121946073,
+        "2026": 6.1661312339937435
+      }
+    },
+    {
+      "cagr_pct": 2.6540036100410003,
+      "calmar": 0.3016296132207905,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 129595.81092490743,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648270405,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450706118
+        },
+        "YEAR_2022": {
+          "return_pct": -2.6394954864495723,
+          "sessions": 251,
+          "within_window_max_dd_pct": -7.589975875134858
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -8.798882781109063,
+      "max_positions": 3,
+      "minimum_cash": 1179.3722518783252,
+      "sharpe": 0.758329833899497,
+      "sortino": 1.0271839010362471,
+      "time_in_market_pct": 9.236947791164658,
+      "total_return_pct": 29.59581092490744,
+      "universe": "NEW_8",
+      "worst_day_pct": -3.5397390874638113,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.306435734582361,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 4.452432623864366,
+        "2019": 2.0317712688681544,
+        "2020": -1.2914235950539865,
+        "2021": 0.36638741705616873,
+        "2022": -2.639495486449517,
+        "2023": 6.137890954331771,
+        "2024": 4.461349652713187,
+        "2025": 6.947151042484001,
+        "2026": 5.638737067578403
+      }
+    },
+    {
+      "cagr_pct": 1.2217798544460479,
+      "calmar": 0.08503725615520828,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 112771.2047719557,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -8.639808224164746,
+          "sessions": 251,
+          "within_window_max_dd_pct": -10.67689296389388
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -14.367583218067148,
+      "max_positions": 3,
+      "minimum_cash": 1061.9566058114578,
+      "sharpe": 0.27834390814930526,
+      "sortino": 0.3709326800377214,
+      "time_in_market_pct": 8.393574297188755,
+      "total_return_pct": 12.771204771955702,
+      "universe": "ALL_16",
+      "worst_day_pct": -6.795445985604687,
+      "worst_month": "2022-06",
+      "worst_month_pct": -8.667374208514733,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.5614718247176418,
+        "2019": 0.0,
+        "2020": 12.903105754325495,
+        "2021": 1.650174854972719,
+        "2022": -8.639808224164769,
+        "2023": 2.651130471821306,
+        "2024": 0.020416593177530196,
+        "2025": 0.5746926866672997,
+        "2026": 5.808602274000418
+      }
+    },
+    {
+      "cagr_pct": 0.6130651876512738,
+      "calmar": 0.03898104303934642,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 106235.89393491397,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -9.669186477465963,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.484053025777275
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -15.727264840821785,
+      "max_positions": 3,
+      "minimum_cash": 973.2438792349567,
+      "sharpe": 0.15215484631985968,
+      "sortino": 0.19884670610360938,
+      "time_in_market_pct": 8.393574297188755,
+      "total_return_pct": 6.235893934913972,
+      "universe": "ALL_16",
+      "worst_day_pct": -6.8574066407394385,
+      "worst_month": "2022-06",
+      "worst_month_pct": -8.920039541272962,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.6649791261429514,
+        "2019": 0.0,
+        "2020": 9.88070135444361,
+        "2021": 0.43403175413878614,
+        "2022": -9.669186477466008,
+        "2023": 2.5692018615027123,
+        "2024": -0.11064636236937098,
+        "2025": 0.34386676131721305,
+        "2026": 5.413882561720307
+      }
+    },
+    {
+      "cagr_pct": 3.6206179471245603,
+      "calmar": 0.25735243616467257,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 142192.25088147417,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450707228
+        },
+        "YEAR_2022": {
+          "return_pct": -7.409969250545078,
+          "sessions": 251,
+          "within_window_max_dd_pct": -10.292004192894776
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -14.068714487737854,
+      "max_positions": 3,
+      "minimum_cash": 1316.5002475806468,
+      "sharpe": 0.767440048441082,
+      "sortino": 1.0239582791130382,
+      "time_in_market_pct": 8.393574297188755,
+      "total_return_pct": 42.19225088147418,
+      "universe": "ALL_16",
+      "worst_day_pct": -6.799573231227263,
+      "worst_month": "2022-06",
+      "worst_month_pct": -8.576972902270874,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 0.1487236550052895,
+        "2019": 2.0317712688680434,
+        "2020": 13.396521444262731,
+        "2021": 1.5705091046617659,
+        "2022": -7.4099692505449894,
+        "2023": 7.725736644389225,
+        "2024": 5.191102963223848,
+        "2025": 4.726443018404103,
+        "2026": 9.248676493674136
+      }
+    },
+    {
+      "cagr_pct": 2.997476092333695,
+      "calmar": 0.19702053050423207,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 133951.91563862184,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648265964,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450710559
+        },
+        "YEAR_2022": {
+          "return_pct": -8.453202589745768,
+          "sessions": 251,
+          "within_window_max_dd_pct": -10.872311483158759
+        }
+      },
+      "hypothesis": "R6_H1_CreditRateGated_VolScaled_24h",
+      "max_dd_pct": -15.214029140325092,
+      "max_positions": 3,
+      "minimum_cash": 1206.5236384457821,
+      "sharpe": 0.6415902737566044,
+      "sortino": 0.839702243328796,
+      "time_in_market_pct": 8.393574297188755,
+      "total_return_pct": 33.951915638621834,
+      "universe": "ALL_16",
+      "worst_day_pct": -6.861526879589041,
+      "worst_month": "2022-06",
+      "worst_month_pct": -8.829885376671553,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 0.0434180971219833,
+        "2019": 2.0317712688680434,
+        "2020": 10.360908787463785,
+        "2021": 0.35532197656242825,
+        "2022": -8.45320258974559,
+        "2023": 7.639757855278018,
+        "2024": 5.053259318052206,
+        "2025": 4.486086722935356,
+        "2026": 8.841110948476105
+      }
+    },
+    {
+      "cagr_pct": 1.400969061187629,
+      "calmar": 0.16606296491958636,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 114762.68886861863,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": 0.44840206263325744,
+          "sessions": 251,
+          "within_window_max_dd_pct": -8.436372684698412
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -8.436372684698412,
+      "max_positions": 3,
+      "minimum_cash": 96032.4396637775,
+      "sharpe": 0.314681213060535,
+      "sortino": 0.45525996735915136,
+      "time_in_market_pct": 8.152610441767068,
+      "total_return_pct": 14.762688868618623,
+      "universe": "ALL_16",
+      "worst_day_pct": -4.233243729445402,
+      "worst_month": "2026-11",
+      "worst_month_pct": -7.5992397793296025,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.6246385303862798,
+        "2019": 0.0,
+        "2020": 11.642900664932988,
+        "2021": 0.6954287984066498,
+        "2022": 0.44840206263334625,
+        "2023": 0.6849392935537102,
+        "2024": -0.6513994550673696,
+        "2025": 4.771601108428647,
+        "2026": -1.426397858704176
+      }
+    },
+    {
+      "cagr_pct": 0.3726951052372973,
+      "calmar": 0.04018842685544346,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 103750.4488333009,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -2.2580036683007676,
+          "sessions": 251,
+          "within_window_max_dd_pct": -8.959326359436181
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -9.273692313905945,
+      "max_positions": 3,
+      "minimum_cash": 94502.22743800253,
+      "sharpe": 0.10180168796902832,
+      "sortino": 0.14171286739010466,
+      "time_in_market_pct": 8.152610441767068,
+      "total_return_pct": 3.7504488333009123,
+      "universe": "ALL_16",
+      "worst_day_pct": -4.294443222360023,
+      "worst_month": "2026-11",
+      "worst_month_pct": -7.911042395158474,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -2.3128434795087194,
+        "2019": 0.0,
+        "2020": 8.110639114108075,
+        "2021": -0.6797831498911222,
+        "2022": -2.258003668300834,
+        "2023": 0.49733186546172536,
+        "2024": -0.9510087642563003,
+        "2025": 4.1342057176660285,
+        "2026": -2.3736124178910134
+      }
+    },
+    {
+      "cagr_pct": 3.8171641540564183,
+      "calmar": 0.4569533162378033,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 144884.2813729248,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648270405,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450706118
+        },
+        "YEAR_2022": {
+          "return_pct": 1.8977761933304027,
+          "sessions": 251,
+          "within_window_max_dd_pct": -8.353510125463071
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -8.353510125463071,
+      "max_positions": 3,
+      "minimum_cash": 98787.02563854802,
+      "sharpe": 0.8057828664452195,
+      "sortino": 1.1699929299197613,
+      "time_in_market_pct": 8.152610441767068,
+      "total_return_pct": 44.8842813729248,
+      "universe": "ALL_16",
+      "worst_day_pct": -4.2123306176276465,
+      "worst_month": "2026-11",
+      "worst_month_pct": -7.318231368885241,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -0.004045938153540707,
+        "2019": 2.031771268868132,
+        "2020": 12.165040537606565,
+        "2021": 0.5425785446126152,
+        "2022": 1.8977761933304915,
+        "2023": 5.677403633727818,
+        "2024": 4.530502050558272,
+        "2025": 9.10517067233485,
+        "2026": 1.8751343560481137
+      }
+    },
+    {
+      "cagr_pct": 2.7643890393576953,
+      "calmar": 0.29960408696295826,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 130981.68366537968,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450705008
+        },
+        "YEAR_2022": {
+          "return_pct": -0.8476738519359595,
+          "sessions": 251,
+          "within_window_max_dd_pct": -8.876934769493394
+        }
+      },
+      "hypothesis": "R6_H2_PostPanic_Intraday_OpenToClose",
+      "max_dd_pct": -9.226806841588486,
+      "max_positions": 3,
+      "minimum_cash": 98465.59739737163,
+      "sharpe": 0.5938380542419754,
+      "sortino": 0.8298661377565066,
+      "time_in_market_pct": 8.152610441767068,
+      "total_return_pct": 30.981683665379677,
+      "universe": "ALL_16",
+      "worst_day_pct": -4.2735434750111985,
+      "worst_month": "2026-11",
+      "worst_month_pct": -7.630982236192041,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -0.7035980519979557,
+        "2019": 2.031771268868199,
+        "2020": 8.616266915711046,
+        "2021": -0.8305532347685163,
+        "2022": -0.8476738519358595,
+        "2023": 5.480496022391401,
+        "2024": 4.215270601441001,
+        "2025": 8.44141211294762,
+        "2026": 0.8961970056727608
+      }
+    },
+    {
+      "cagr_pct": 2.4753342876775886,
+      "calmar": 0.21118814164658187,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 127380.56047625339,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -2.6570957179143373,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.720990905919326
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -11.720990905919326,
+      "max_positions": 3,
+      "minimum_cash": 727.9470908494186,
+      "sharpe": 0.4449672146906524,
+      "sortino": 0.6471186320900336,
+      "time_in_market_pct": 12.369477911646587,
+      "total_return_pct": 27.38056047625339,
+      "universe": "ALL_16",
+      "worst_day_pct": -4.515544691921269,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.458874682039408,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": 3.258623581141551,
+        "2019": 0.0,
+        "2020": 16.100023579697865,
+        "2021": 2.162655628212673,
+        "2022": -2.6570957179143484,
+        "2023": 0.19338059237063998,
+        "2024": 0.4142195034974261,
+        "2025": 5.2186691178147,
+        "2026": 0.9301668955508768
+      }
+    },
+    {
+      "cagr_pct": 1.8287767660709608,
+      "calmar": 0.14279795553204128,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 119645.73043353847,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -4.093565112923592,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.9556526112366
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -12.806743340667904,
+      "max_positions": 3,
+      "minimum_cash": 663.1265700297517,
+      "sharpe": 0.33748386744184494,
+      "sortino": 0.48405651210998774,
+      "time_in_market_pct": 12.369477911646587,
+      "total_return_pct": 19.64573043353848,
+      "universe": "ALL_16",
+      "worst_day_pct": -4.584289089387217,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.671985181334385,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": 2.67459817886313,
+        "2019": 0.0,
+        "2020": 13.812831842417594,
+        "2021": 1.3125686799399405,
+        "2022": -4.093565112923581,
+        "2023": 0.005860313885075463,
+        "2024": 0.13656818673812854,
+        "2025": 4.821140255686873,
+        "2026": 0.38408314040099256
+      }
+    },
+    {
+      "cagr_pct": 4.859827874190836,
+      "calmar": 0.41736643611177193,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 159946.77090316627,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450707228
+        },
+        "YEAR_2022": {
+          "return_pct": -1.4133455804052453,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.644031368371365
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -11.644031368371365,
+      "max_positions": 3,
+      "minimum_cash": 772.1323419351164,
+      "sharpe": 0.8354633096939762,
+      "sortino": 1.217001303436734,
+      "time_in_market_pct": 12.369477911646587,
+      "total_return_pct": 59.94677090316627,
+      "universe": "ALL_16",
+      "worst_day_pct": -4.514685207698321,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.374967039702076,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 4.948560230120558,
+        "2019": 2.0317712688682654,
+        "2020": 16.5834283474831,
+        "2021": 2.0798955917466166,
+        "2022": -1.4133455804051787,
+        "2023": 5.072375128939477,
+        "2024": 5.577667378767526,
+        "2025": 9.531713892421223,
+        "2026": 4.105920038990041
+      }
+    },
+    {
+      "cagr_pct": 4.198216173012259,
+      "calmar": 0.32937247616492477,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 150234.3133106159,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450707228
+        },
+        "YEAR_2022": {
+          "return_pct": -2.8681864651617484,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.87889116765276
+        }
+      },
+      "hypothesis": "R6_H3_PostPanic",
+      "max_dd_pct": -12.746105023390331,
+      "max_positions": 3,
+      "minimum_cash": 703.377124023866,
+      "sharpe": 0.7280679985014723,
+      "sortino": 1.0461229671103183,
+      "time_in_market_pct": 12.369477911646587,
+      "total_return_pct": 50.234313310615896,
+      "universe": "ALL_16",
+      "worst_day_pct": -4.5834350180477434,
+      "worst_month": "2022-06",
+      "worst_month_pct": -9.588269877836442,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 4.354961397527246,
+        "2019": 2.0317712688682654,
+        "2020": 14.28671405080133,
+        "2021": 1.2305022583655179,
+        "2022": -2.8681864651616373,
+        "2023": 4.875705497525185,
+        "2024": 5.285729877833734,
+        "2025": 9.117888234261784,
+        "2026": 3.5426171170305665
+      }
+    },
+    {
+      "cagr_pct": 4.210632510307777,
+      "calmar": 0.1213075815594984,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 150411.5896047688,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -3.134315469888549,
+          "sessions": 22,
+          "within_window_max_dd_pct": -26.70619267891189
+        },
+        "YEAR_2022": {
+          "return_pct": -4.4779819924231745,
+          "sessions": 251,
+          "within_window_max_dd_pct": -19.96663301396663
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -34.7103821226752,
+      "max_positions": 3,
+      "minimum_cash": 50.22189202513255,
+      "sharpe": 0.35858323861586294,
+      "sortino": 0.5163663863169121,
+      "time_in_market_pct": 20.401606425702813,
+      "total_return_pct": 50.41158960476879,
+      "universe": "OLD_8",
+      "worst_day_pct": -13.541617884047618,
+      "worst_month": "2022-06",
+      "worst_month_pct": -14.270542666873077,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.9940625069841622,
+        "2019": 1.122247976636892,
+        "2020": 9.66685485885408,
+        "2021": 10.384359258515508,
+        "2022": -4.477981992423185,
+        "2023": 1.580681843235121,
+        "2024": 6.552609599100001,
+        "2025": 15.38805193627204,
+        "2026": 5.089596431717069
+      }
+    },
+    {
+      "cagr_pct": 2.0391457155268133,
+      "calmar": 0.05611528298785144,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 122114.73076562757,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -4.227173420643327,
+          "sessions": 22,
+          "within_window_max_dd_pct": -27.151863466716875
+        },
+        "YEAR_2022": {
+          "return_pct": -10.737922812069979,
+          "sessions": 251,
+          "within_window_max_dd_pct": -23.12436650329641
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -36.33850899349957,
+      "max_positions": 3,
+      "minimum_cash": 30.341440428182977,
+      "sharpe": 0.2127369855585126,
+      "sortino": 0.3014310504678306,
+      "time_in_market_pct": 20.401606425702813,
+      "total_return_pct": 22.114730765627577,
+      "universe": "OLD_8",
+      "worst_day_pct": -13.616218057053276,
+      "worst_month": "2022-06",
+      "worst_month_pct": -15.01951774242446,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -3.890245826536931,
+        "2019": 0.8607051546690947,
+        "2020": 3.5498526971364575,
+        "2021": 8.413207079671615,
+        "2022": -10.737922812070055,
+        "2023": 0.8889685128707026,
+        "2024": 6.003147447061785,
+        "2025": 13.577434156243173,
+        "2026": 3.4964438873124726
+      }
+    },
+    {
+      "cagr_pct": 6.548982803624193,
+      "calmar": 0.20249563694314657,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 187354.7070441085,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -3.1060099761500037,
+          "sessions": 22,
+          "within_window_max_dd_pct": -26.706116604626473
+        },
+        "YEAR_2022": {
+          "return_pct": -3.4301914531427946,
+          "sessions": 251,
+          "within_window_max_dd_pct": -19.685469003926748
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -32.3413526458494,
+      "max_positions": 3,
+      "minimum_cash": 52.49170922317619,
+      "sharpe": 0.512432784327087,
+      "sortino": 0.7383791261095421,
+      "time_in_market_pct": 20.401606425702813,
+      "total_return_pct": 87.35470704410851,
+      "universe": "OLD_8",
+      "worst_day_pct": -13.541586701588438,
+      "worst_month": "2022-06",
+      "worst_month_pct": -14.231954818355664,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -0.4854217112534309,
+        "2019": 3.1731221694576206,
+        "2020": 9.995609315508137,
+        "2021": 10.283749941876842,
+        "2022": -3.430191453142728,
+        "2023": 6.404854848558084,
+        "2024": 11.965804091268662,
+        "2025": 19.936185767397507,
+        "2026": 8.3162280572761
+      }
+    },
+    {
+      "cagr_pct": 4.328737274627792,
+      "calmar": 0.1272087510043843,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 152107.27546241038,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -4.199238570487296,
+          "sessions": 22,
+          "within_window_max_dd_pct": -27.151816216219547
+        },
+        "YEAR_2022": {
+          "return_pct": -9.758852380510364,
+          "sessions": 251,
+          "within_window_max_dd_pct": -22.815492644073345
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -34.02861234349043,
+      "max_positions": 3,
+      "minimum_cash": 31.712708817043445,
+      "sharpe": 0.3668132680926605,
+      "sortino": 0.5201103276990827,
+      "time_in_market_pct": 20.401606425702813,
+      "total_return_pct": 52.107275462410385,
+      "universe": "OLD_8",
+      "worst_day_pct": -13.616198588643002,
+      "worst_month": "2022-06",
+      "worst_month_pct": -14.981271632487413,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -2.4108483362756727,
+        "2019": 2.906275397518421,
+        "2020": 3.8602328446359246,
+        "2021": 8.314396222525232,
+        "2022": -9.758852380510174,
+        "2023": 5.680246170619618,
+        "2024": 11.388404016396091,
+        "2025": 18.054151369807148,
+        "2026": 6.674094158198618
+      }
+    },
+    {
+      "cagr_pct": 2.366292903166878,
+      "calmar": 0.10924514744196276,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 126045.38509668509,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.4188431015324965,
+          "sessions": 22,
+          "within_window_max_dd_pct": -11.50171582358157
+        },
+        "YEAR_2022": {
+          "return_pct": -6.128295679076712,
+          "sessions": 251,
+          "within_window_max_dd_pct": -18.450350471263533
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -21.660393697797765,
+      "max_positions": 3,
+      "minimum_cash": 425.4471488612289,
+      "sharpe": 0.30069060663778796,
+      "sortino": 0.42120511600296484,
+      "time_in_market_pct": 20.401606425702813,
+      "total_return_pct": 26.04538509668508,
+      "universe": "OLD_8",
+      "worst_day_pct": -7.525058208262559,
+      "worst_month": "2022-06",
+      "worst_month_pct": -12.188229717417808,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -3.0920124005118677,
+        "2019": 1.0059220721575057,
+        "2020": 5.215153789841209,
+        "2021": 8.943267800914478,
+        "2022": -6.128295679076812,
+        "2023": 1.2243976138185175,
+        "2024": 5.2016024245013615,
+        "2025": 7.620697475206772,
+        "2026": 4.424831522278194
+      }
+    },
+    {
+      "cagr_pct": 0.7105142750434501,
+      "calmar": 0.03034557281206708,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 107258.679907035,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.877960620782404,
+          "sessions": 22,
+          "within_window_max_dd_pct": -11.724123363865324
+        },
+        "YEAR_2022": {
+          "return_pct": -11.070658749802998,
+          "sessions": 251,
+          "within_window_max_dd_pct": -21.602972896343143
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -23.41409995598799,
+      "max_positions": 3,
+      "minimum_cash": 391.5458713770349,
+      "sharpe": 0.12325897569546417,
+      "sortino": 0.16934947850518997,
+      "time_in_market_pct": 20.401606425702813,
+      "total_return_pct": 7.258679907034993,
+      "universe": "OLD_8",
+      "worst_day_pct": -7.566021409396351,
+      "worst_month": "2022-06",
+      "worst_month_pct": -12.79612172223824,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -4.707971795681287,
+        "2019": 0.7676098446611546,
+        "2020": 1.35570569874357,
+        "2021": 7.290431688699295,
+        "2022": -11.070658749802941,
+        "2023": 0.5925657032056497,
+        "2024": 4.743304490065436,
+        "2025": 6.3136662935544985,
+        "2026": 3.1144187290311987
+      }
+    },
+    {
+      "cagr_pct": 4.69126108956226,
+      "calmar": 0.23726949286962856,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 157420.07699174798,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.2961324410939667,
+          "sessions": 22,
+          "within_window_max_dd_pct": -11.431376059484021
+        },
+        "YEAR_2022": {
+          "return_pct": -5.041331562702678,
+          "sessions": 251,
+          "within_window_max_dd_pct": -18.106764073574777
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -19.77186798363474,
+      "max_positions": 3,
+      "minimum_cash": 441.15219049617207,
+      "sharpe": 0.5450126875517287,
+      "sortino": 0.7650547528440883,
+      "time_in_market_pct": 20.401606425702813,
+      "total_return_pct": 57.42007699174798,
+      "universe": "OLD_8",
+      "worst_day_pct": -7.505502213567306,
+      "worst_month": "2022-06",
+      "worst_month_pct": -12.13997751072734,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -1.567991365005239,
+        "2019": 3.0538262571312424,
+        "2020": 5.594663046485682,
+        "2021": 8.841848664512497,
+        "2022": -5.041331562702556,
+        "2023": 6.041949179329942,
+        "2024": 10.569400929793549,
+        "2025": 11.908399420669369,
+        "2026": 7.676105465668948
+      }
+    },
+    {
+      "cagr_pct": 2.997862339333368,
+      "calmar": 0.12976571969728765,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 133956.88742874606,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.7558163728775722,
+          "sessions": 22,
+          "within_window_max_dd_pct": -11.653953661918038
+        },
+        "YEAR_2022": {
+          "return_pct": -10.040938808153044,
+          "sessions": 251,
+          "within_window_max_dd_pct": -21.265326579210043
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -23.10211314919428,
+      "max_positions": 3,
+      "minimum_cash": 405.9993639749538,
+      "sharpe": 0.3676277714412595,
+      "sortino": 0.506204150133515,
+      "time_in_market_pct": 20.401606425702813,
+      "total_return_pct": 33.95688742874607,
+      "universe": "OLD_8",
+      "worst_day_pct": -7.546473282981337,
+      "worst_month": "2022-06",
+      "worst_month_pct": -12.748203557041215,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -3.2093925973910364,
+        "2019": 2.8106815024460996,
+        "2020": 1.7212955972134347,
+        "2021": 7.1905521687615215,
+        "2022": -10.040938808152989,
+        "2023": 5.380009659142493,
+        "2024": 10.087710295270957,
+        "2025": 10.549279865695581,
+        "2026": 6.324860796554632
+      }
+    },
+    {
+      "cagr_pct": 2.359433696625879,
+      "calmar": 0.18704049991166363,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 125961.81854614722,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -5.956022106711045,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.166770286245963
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -12.614560470808211,
+      "max_positions": 3,
+      "minimum_cash": 72.11076610308373,
+      "sharpe": 0.41222433034812944,
+      "sortino": 0.5660757624101629,
+      "time_in_market_pct": 7.309236947791165,
+      "total_return_pct": 25.961818546147207,
+      "universe": "OLD_8",
+      "worst_day_pct": -8.465316430605807,
+      "worst_month": "2022-06",
+      "worst_month_pct": -10.524782677739775,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -2.1606514786728814,
+        "2019": 0.0,
+        "2020": 21.05803337542209,
+        "2021": 3.6438899486455956,
+        "2022": -5.956022106711057,
+        "2023": 2.413332815232172,
+        "2024": 0.1530967080378698,
+        "2025": 1.8272645617998462,
+        "2026": 4.465310951276713
+      }
+    },
+    {
+      "cagr_pct": 1.7624168294475773,
+      "calmar": 0.13250746719394327,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 118876.25991569874,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -7.004579689940316,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.713715523075807
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -13.300509524252192,
+      "max_positions": 3,
+      "minimum_cash": 44.96020193080767,
+      "sharpe": 0.3171215162028433,
+      "sortino": 0.4275819837434789,
+      "time_in_market_pct": 7.309236947791165,
+      "total_return_pct": 18.876259915698746,
+      "universe": "OLD_8",
+      "worst_day_pct": -8.542698648095183,
+      "worst_month": "2022-06",
+      "worst_month_pct": -10.819948548378067,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -2.267761156624759,
+        "2019": 0.0,
+        "2020": 17.668062921191474,
+        "2021": 2.4897970178466844,
+        "2022": -7.004579689940327,
+        "2023": 2.357590700851131,
+        "2024": 0.07110574140680725,
+        "2025": 1.6606649947804364,
+        "2026": 4.153720186696752
+      }
+    },
+    {
+      "cagr_pct": 4.787926422788269,
+      "calmar": 0.37926887738511045,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 158864.59548369268,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648265964,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450706118
+        },
+        "YEAR_2022": {
+          "return_pct": -4.677003929723755,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.026570009841397
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -12.624095221835452,
+      "max_positions": 3,
+      "minimum_cash": 72.80473591062277,
+      "sharpe": 0.7950405556142615,
+      "sortino": 1.0920432880023576,
+      "time_in_market_pct": 7.309236947791165,
+      "total_return_pct": 58.864595483692675,
+      "universe": "OLD_8",
+      "worst_day_pct": -8.465331051612745,
+      "worst_month": "2022-06",
+      "worst_month_pct": -10.43238063366012,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -0.46086568664778227,
+        "2019": 2.031771268868199,
+        "2020": 21.58913864074257,
+        "2021": 3.5607436978902562,
+        "2022": -4.677003929723622,
+        "2023": 7.476183350522447,
+        "2024": 5.32950973767774,
+        "2025": 6.0336949455294775,
+        "2026": 7.872697801809192
+      }
+    },
+    {
+      "cagr_pct": 4.176743208957845,
+      "calmar": 0.3193720477217774,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 149928.17279405714,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450707228
+        },
+        "YEAR_2022": {
+          "return_pct": -5.739825887375172,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.429196653763807
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -13.077986125437114,
+      "max_positions": 3,
+      "minimum_cash": 45.44275668845594,
+      "sharpe": 0.7007062205455808,
+      "sortino": 0.9451644190221854,
+      "time_in_market_pct": 7.309236947791165,
+      "total_return_pct": 49.92817279405715,
+      "universe": "OLD_8",
+      "worst_day_pct": -8.54270777060836,
+      "worst_month": "2022-06",
+      "worst_month_pct": -10.727844966454093,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -0.569836205984231,
+        "2019": 2.031771268867999,
+        "2020": 18.184303887740285,
+        "2021": 2.407581515601276,
+        "2022": -5.73982588737485,
+        "2023": 7.41768559890259,
+        "2024": 5.243274804394771,
+        "2025": 5.860210622591011,
+        "2026": 7.550923763794715
+      }
+    },
+    {
+      "cagr_pct": 2.407583260896784,
+      "calmar": 0.09819313197523238,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 126549.48443347347,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -7.5893390159480045,
+          "sessions": 22,
+          "within_window_max_dd_pct": -23.144252647127693
+        },
+        "YEAR_2022": {
+          "return_pct": -6.007376173512002,
+          "sessions": 251,
+          "within_window_max_dd_pct": -17.183770523891774
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -24.51885597766713,
+      "max_positions": 3,
+      "minimum_cash": 60.53216590621014,
+      "sharpe": 0.27350071153839156,
+      "sortino": 0.40197634403622845,
+      "time_in_market_pct": 18.23293172690763,
+      "total_return_pct": 26.54948443347347,
+      "universe": "NEW_8",
+      "worst_day_pct": -9.396536833180058,
+      "worst_month": "2020-03",
+      "worst_month_pct": -7.589339015947994,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": 2.021749952283547,
+        "2019": 0.7563940574029093,
+        "2020": -4.556237213328007,
+        "2021": 6.981914653862686,
+        "2022": -6.0073761735120135,
+        "2023": 3.1224441345707232,
+        "2024": 6.663245107656213,
+        "2025": 7.556872960673977,
+        "2026": 8.426926079874452
+      }
+    },
+    {
+      "cagr_pct": 0.5653111566944924,
+      "calmar": 0.020735053159243212,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 105737.89525990919,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -8.68307145151821,
+          "sessions": 22,
+          "within_window_max_dd_pct": -23.75595207121558
+        },
+        "YEAR_2022": {
+          "return_pct": -11.198128994541879,
+          "sessions": 251,
+          "within_window_max_dd_pct": -20.932680842983487
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -27.263549910046393,
+      "max_positions": 3,
+      "minimum_cash": 33.690179600609554,
+      "sharpe": 0.10626436782377753,
+      "sortino": 0.15298506291482708,
+      "time_in_market_pct": 18.23293172690763,
+      "total_return_pct": 5.737895259909176,
+      "universe": "NEW_8",
+      "worst_day_pct": -9.44881140501652,
+      "worst_month": "2020-03",
+      "worst_month_pct": -8.68307145151823,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": 0.24097254148449654,
+        "2019": 0.44083181396075144,
+        "2020": -8.889346937191823,
+        "2021": 5.33026598706261,
+        "2022": -11.198128994541856,
+        "2023": 2.672898541033919,
+        "2024": 6.112715617860998,
+        "2025": 6.013996937967536,
+        "2026": 6.695025638037699
+      }
+    },
+    {
+      "cagr_pct": 4.70889243028334,
+      "calmar": 0.20338537001436374,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 157682.6671865134,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -7.56569959409743,
+          "sessions": 22,
+          "within_window_max_dd_pct": -23.15256220224091
+        },
+        "YEAR_2022": {
+          "return_pct": -4.970675794584722,
+          "sessions": 251,
+          "within_window_max_dd_pct": -16.82013734218134
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -23.15256220224091,
+      "max_positions": 3,
+      "minimum_cash": 63.28421218704858,
+      "sharpe": 0.4782563657726676,
+      "sortino": 0.703531694107674,
+      "time_in_market_pct": 18.23293172690763,
+      "total_return_pct": 57.682667186513406,
+      "universe": "NEW_8",
+      "worst_day_pct": -9.403050295394632,
+      "worst_month": "2020-03",
+      "worst_month_pct": -7.565699594097486,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 3.5959781163952487,
+        "2019": 2.7848988877477554,
+        "2020": -4.273548487494416,
+        "2021": 6.896217521927772,
+        "2022": -4.970675794584622,
+        "2023": 8.098763341668969,
+        "2024": 12.090249840163136,
+        "2025": 11.780367941732228,
+        "2026": 11.715449399880296
+      }
+    },
+    {
+      "cagr_pct": 2.8251908020505256,
+      "calmar": 0.11269897310984171,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 131750.71769144095,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -8.659755069233299,
+          "sessions": 22,
+          "within_window_max_dd_pct": -23.764224526850153
+        },
+        "YEAR_2022": {
+          "return_pct": -10.218724170642679,
+          "sessions": 251,
+          "within_window_max_dd_pct": -20.584180287822218
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -25.068469783632917,
+      "max_positions": 3,
+      "minimum_cash": 35.358690452114,
+      "sharpe": 0.31143872246497467,
+      "sortino": 0.44881335037156683,
+      "time_in_market_pct": 18.23293172690763,
+      "total_return_pct": 31.750717691440954,
+      "universe": "NEW_8",
+      "worst_day_pct": -9.455327227048693,
+      "worst_month": "2020-03",
+      "worst_month_pct": -8.659755069233322,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 1.7876697780188744,
+        "2019": 2.462982946222847,
+        "2020": -8.619522245142342,
+        "2021": 5.245895448457816,
+        "2022": -10.21872417064259,
+        "2023": 7.627499131995452,
+        "2024": 11.51168483127465,
+        "2025": 10.176864771863547,
+        "2026": 9.93094117232336
+      }
+    },
+    {
+      "cagr_pct": 1.4113704048251297,
+      "calmar": 0.09048413340995722,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 114879.25283593591,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.339189178406941,
+          "sessions": 22,
+          "within_window_max_dd_pct": -8.76426314895088
+        },
+        "YEAR_2022": {
+          "return_pct": -7.025642699606149,
+          "sessions": 251,
+          "within_window_max_dd_pct": -15.488635011314145
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -15.597987753616671,
+      "max_positions": 3,
+      "minimum_cash": 440.69923284112883,
+      "sharpe": 0.2429555481227615,
+      "sortino": 0.35381389795409357,
+      "time_in_market_pct": 18.23293172690763,
+      "total_return_pct": 14.879252835935919,
+      "universe": "NEW_8",
+      "worst_day_pct": -4.5541942408289575,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.801650483365629,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": 1.0916769019765127,
+        "2019": 0.6959438134305218,
+        "2020": -2.6501902141655043,
+        "2021": 5.537084356683986,
+        "2022": -7.0256426996061165,
+        "2023": 2.6300148707804727,
+        "2024": 5.270527608703235,
+        "2025": 2.171421138407159,
+        "2026": 7.0286913035428
+      }
+    },
+    {
+      "cagr_pct": 0.016634959960160067,
+      "calmar": 0.0007347313261011805,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 100164.76359194184,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.8144541167624761,
+          "sessions": 22,
+          "within_window_max_dd_pct": -9.04671123252152
+        },
+        "YEAR_2022": {
+          "return_pct": -11.06437734325837,
+          "sessions": 251,
+          "within_window_max_dd_pct": -18.43990155401749
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -22.640874792194786,
+      "max_positions": 3,
+      "minimum_cash": 406.0594788221133,
+      "sharpe": 0.035938437030420434,
+      "sortino": 0.050998179396556466,
+      "time_in_market_pct": 18.23293172690763,
+      "total_return_pct": 0.1647635919418411,
+      "universe": "NEW_8",
+      "worst_day_pct": -4.620383418721574,
+      "worst_month": "2022-06",
+      "worst_month_pct": -7.237692465904155,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -0.42546641552188014,
+        "2019": 0.406309238673086,
+        "2020": -5.417935822504171,
+        "2021": 4.1830590842642845,
+        "2022": -11.06437734325838,
+        "2023": 2.210913934716352,
+        "2024": 4.804711835240139,
+        "2025": 1.0598626935740763,
+        "2026": 5.600812379605635
+      }
+    },
+    {
+      "cagr_pct": 3.7182905379363085,
+      "calmar": 0.24651436455437287,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 143524.3678611071,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.2188311312464228,
+          "sessions": 22,
+          "within_window_max_dd_pct": -8.703048164812744
+        },
+        "YEAR_2022": {
+          "return_pct": -5.942245378854749,
+          "sessions": 251,
+          "within_window_max_dd_pct": -15.083463978490297
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -15.083463978490297,
+      "max_positions": 3,
+      "minimum_cash": 456.92772250042384,
+      "sharpe": 0.5790213335132065,
+      "sortino": 0.8458694203525231,
+      "time_in_market_pct": 18.23293172690763,
+      "total_return_pct": 43.524367861107116,
+      "universe": "NEW_8",
+      "worst_day_pct": -4.551951685458877,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.7454524314526365,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 2.686761293285178,
+        "2019": 2.723395725126654,
+        "2020": -2.299518006130863,
+        "2021": 5.44952368916245,
+        "2022": -5.942245378854483,
+        "2023": 7.584858737130484,
+        "2024": 10.648740673196855,
+        "2025": 6.228850346977022,
+        "2026": 10.324837652962726
+      }
+    },
+    {
+      "cagr_pct": 2.291815879151149,
+      "calmar": 0.1133740956544099,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 125140.68398118917,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.6946698785778924,
+          "sessions": 22,
+          "within_window_max_dd_pct": -8.98568065978087
+        },
+        "YEAR_2022": {
+          "return_pct": -10.028050698452851,
+          "sessions": 251,
+          "within_window_max_dd_pct": -18.047063513641536
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -20.214634268282296,
+      "max_positions": 3,
+      "minimum_cash": 421.01227911691785,
+      "sharpe": 0.3725014115599934,
+      "sortino": 0.5303333394552716,
+      "time_in_market_pct": 18.23293172690763,
+      "total_return_pct": 25.14068398118916,
+      "universe": "NEW_8",
+      "worst_day_pct": -4.618146303494641,
+      "worst_month": "2022-06",
+      "worst_month_pct": -7.181757474806549,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 1.1456537090175134,
+        "2019": 2.4279282168284677,
+        "2020": -5.077231529540283,
+        "2021": 4.096623611404349,
+        "2022": -10.028050698452873,
+        "2023": 7.145500901875068,
+        "2024": 10.159116889184894,
+        "2025": 5.073138255877763,
+        "2026": 8.852943368858913
+      }
+    },
+    {
+      "cagr_pct": 0.25957354259675824,
+      "calmar": 0.020964915199902838,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 102598.95545133427,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -3.046907519766573,
+          "sessions": 251,
+          "within_window_max_dd_pct": -7.153799354747637
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -12.381330433330884,
+      "max_positions": 3,
+      "minimum_cash": 66.39144677472723,
+      "sharpe": 0.09276713096872997,
+      "sortino": 0.13062225963658386,
+      "time_in_market_pct": 5.943775100401607,
+      "total_return_pct": 2.598955451334284,
+      "universe": "NEW_8",
+      "worst_day_pct": -3.571281618926647,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.1857989993535085,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.4229333829999469,
+        "2019": 0.0,
+        "2020": -2.6604508037270436,
+        "2021": 1.859969346704493,
+        "2022": -3.046907519766562,
+        "2023": 1.2091989707539996,
+        "2024": 0.11393255810840941,
+        "2025": -0.38940639478317607,
+        "2026": 7.273505757482246
+      }
+    },
+    {
+      "cagr_pct": -0.19578916717076789,
+      "calmar": -0.01314401021571693,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 98079.0013488762,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -3.785493409664742,
+          "sessions": 251,
+          "within_window_max_dd_pct": -7.421413656894204
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -14.89569499395651,
+      "max_positions": 3,
+      "minimum_cash": 40.00456542264874,
+      "sharpe": -0.04000612814620178,
+      "sortino": -0.054755939393570034,
+      "time_in_market_pct": 5.943775100401607,
+      "total_return_pct": -1.9209986511237953,
+      "universe": "NEW_8",
+      "worst_day_pct": -3.6513228016939903,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.391941445861493,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -1.5036901645822942,
+        "2019": 0.0,
+        "2020": -4.5825572651942315,
+        "2021": 0.8913954766419208,
+        "2022": -3.7854934096647863,
+        "2023": 1.1539460081960717,
+        "2024": -0.02277518813617041,
+        "2025": -0.5251762199661392,
+        "2026": 6.865256174819767
+      }
+    },
+    {
+      "cagr_pct": 2.6378575830177997,
+      "calmar": 0.21310290797933085,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 129394.20886654578,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450707228
+        },
+        "YEAR_2022": {
+          "return_pct": -1.7320804180437244,
+          "sessions": 251,
+          "within_window_max_dd_pct": -7.089749129170442
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -12.378327485205642,
+      "max_positions": 3,
+      "minimum_cash": 69.8891260732225,
+      "sharpe": 0.7738184905101887,
+      "sortino": 1.0919782719209654,
+      "time_in_market_pct": 5.943775100401607,
+      "total_return_pct": 29.394208866545778,
+      "universe": "NEW_8",
+      "worst_day_pct": -3.5712740644688656,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.09241628764039,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 0.28966895734150455,
+        "2019": 2.0317712688681544,
+        "2020": -2.229852620609196,
+        "2021": 1.7895011670045813,
+        "2022": -1.7320804180436022,
+        "2023": 6.212522591808489,
+        "2024": 5.28832139671187,
+        "2025": 3.733017761466395,
+        "2026": 10.748227689825974
+      }
+    },
+    {
+      "cagr_pct": 2.1716913811816285,
+      "calmar": 0.14582180880458173,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 123693.78056039671,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450706118
+        },
+        "YEAR_2022": {
+          "return_pct": -2.4806832476215623,
+          "sessions": 251,
+          "within_window_max_dd_pct": -7.357543359112729
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -14.89277494899236,
+      "max_positions": 3,
+      "minimum_cash": 42.16969496241267,
+      "sharpe": 0.6420035069517778,
+      "sortino": 0.8809906755248172,
+      "time_in_market_pct": 5.943775100401607,
+      "total_return_pct": 23.693780560396704,
+      "universe": "NEW_8",
+      "worst_day_pct": -3.6513180891562413,
+      "worst_month": "2022-06",
+      "worst_month_pct": -6.298758222301859,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": 0.20750916938159225,
+        "2019": 2.0317712688680656,
+        "2020": -4.160459243422398,
+        "2021": 0.8216038047102581,
+        "2022": -2.48068324762144,
+        "2023": 6.154538173458879,
+        "2024": 5.144541649759704,
+        "2025": 3.591630078327679,
+        "2026": 10.32673223707572
+      }
+    },
+    {
+      "cagr_pct": 4.142137667654899,
+      "calmar": 0.12318334040552967,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 149435.98085263034,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -6.669114997423176,
+          "sessions": 22,
+          "within_window_max_dd_pct": -24.8090512816589
+        },
+        "YEAR_2022": {
+          "return_pct": -11.789079506123645,
+          "sessions": 251,
+          "within_window_max_dd_pct": -23.307829164211636
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -33.625794316168424,
+      "max_positions": 3,
+      "minimum_cash": 52.66227957463707,
+      "sharpe": 0.35355919713718786,
+      "sortino": 0.5148741150026084,
+      "time_in_market_pct": 22.048192771084338,
+      "total_return_pct": 49.435980852630344,
+      "universe": "ALL_16",
+      "worst_day_pct": -11.364566456450875,
+      "worst_month": "2022-06",
+      "worst_month_pct": -13.67231035158718,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -2.669179289337298,
+        "2019": 0.35044905014980365,
+        "2020": 10.770432741020342,
+        "2021": 13.195866676018664,
+        "2022": -11.78907950612369,
+        "2023": 1.5856933877618884,
+        "2024": 8.859600149579094,
+        "2025": 15.793765259255931,
+        "2026": 8.02499063678972
+      }
+    },
+    {
+      "cagr_pct": 1.624015135850998,
+      "calmar": 0.04591727147573456,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 117285.73304797008,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -7.873964143105249,
+          "sessions": 22,
+          "within_window_max_dd_pct": -25.46917733195253
+        },
+        "YEAR_2022": {
+          "return_pct": -18.55505106217067,
+          "sessions": 251,
+          "within_window_max_dd_pct": -28.07159180059774
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -35.368284823048015,
+      "max_positions": 3,
+      "minimum_cash": 31.70360487380458,
+      "sharpe": 0.18401445644348738,
+      "sortino": 0.2630154364072843,
+      "time_in_market_pct": 22.048192771084338,
+      "total_return_pct": 17.285733047970076,
+      "universe": "ALL_16",
+      "worst_day_pct": -11.428122000231411,
+      "worst_month": "2022-06",
+      "worst_month_pct": -14.473089156084285,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -4.617509342478854,
+        "2019": 0.022400508385156392,
+        "2020": 3.42703362062986,
+        "2021": 10.781793716960909,
+        "2022": -18.555051062170612,
+        "2023": 0.8665428085864901,
+        "2024": 8.210050056720618,
+        "2025": 13.698330574532957,
+        "2026": 6.155821618889701
+      }
+    },
+    {
+      "cagr_pct": 6.461012372751984,
+      "calmar": 0.2024935180531442,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 185829.33604488394,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -6.6385385549831755,
+          "sessions": 22,
+          "within_window_max_dd_pct": -24.814519017393465
+        },
+        "YEAR_2022": {
+          "return_pct": -10.876067371281428,
+          "sessions": 251,
+          "within_window_max_dd_pct": -22.979391356948465
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -31.907255278444513,
+      "max_positions": 3,
+      "minimum_cash": 55.05039898917666,
+      "sharpe": 0.5062470527207528,
+      "sortino": 0.737755472406272,
+      "time_in_market_pct": 22.048192771084338,
+      "total_return_pct": 85.82933604488395,
+      "universe": "ALL_16",
+      "worst_day_pct": -11.3677238710838,
+      "worst_month": "2022-06",
+      "worst_month_pct": -13.636567976073067,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -1.1709306722374913,
+        "2019": 2.367063498233124,
+        "2020": 11.122236381855721,
+        "2021": 13.100991814643415,
+        "2022": -10.876067371281206,
+        "2023": 6.4101041664585745,
+        "2024": 14.377688504357454,
+        "2025": 20.283584690815037,
+        "2026": 11.29728606521201
+      }
+    },
+    {
+      "cagr_pct": 3.88678479575828,
+      "calmar": 0.11535226302131184,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 145848.7857398128,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -7.843827304910955,
+          "sessions": 22,
+          "within_window_max_dd_pct": -25.4746261055973
+        },
+        "YEAR_2022": {
+          "return_pct": -17.712114986788286,
+          "sessions": 251,
+          "within_window_max_dd_pct": -27.763572305644857
+        }
+      },
+      "hypothesis": "R5_UNGUARDED",
+      "max_dd_pct": -33.694915851283994,
+      "max_positions": 3,
+      "minimum_cash": 33.14125759209124,
+      "sharpe": 0.33689552825277636,
+      "sortino": 0.48191491445992296,
+      "time_in_market_pct": 22.048192771084338,
+      "total_return_pct": 45.84878573981279,
+      "universe": "ALL_16",
+      "worst_day_pct": -11.431282512258223,
+      "worst_month": "2022-06",
+      "worst_month_pct": -14.43768250646752,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -3.1493063840890234,
+        "2019": 2.0324209983594077,
+        "2020": 3.7554837564749866,
+        "2021": 10.688946395666466,
+        "2022": -17.712114986788187,
+        "2023": 5.65675531340466,
+        "2024": 13.695180448513632,
+        "2025": 18.10683701994913,
+        "2026": 9.37141689517238
+      }
+    },
+    {
+      "cagr_pct": 2.4354759175618135,
+      "calmar": 0.11320865120577525,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 126891.04089436866,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.500838702928009,
+          "sessions": 22,
+          "within_window_max_dd_pct": -9.81236647030167
+        },
+        "YEAR_2022": {
+          "return_pct": -12.008712977333536,
+          "sessions": 251,
+          "within_window_max_dd_pct": -21.42583518557085
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -21.51316080195088,
+      "max_positions": 3,
+      "minimum_cash": 421.17090369995276,
+      "sharpe": 0.3043236284152907,
+      "sortino": 0.43070021448637896,
+      "time_in_market_pct": 22.048192771084338,
+      "total_return_pct": 26.89104089436867,
+      "universe": "ALL_16",
+      "worst_day_pct": -6.7954459856046645,
+      "worst_month": "2022-06",
+      "worst_month_pct": -11.680839400796629,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -3.1333084682843126,
+        "2019": 0.37845419520143864,
+        "2020": 7.624479467912981,
+        "2021": 10.979004286021055,
+        "2022": -12.008712977333625,
+        "2023": 1.3512695996494628,
+        "2024": 7.148550395848408,
+        "2025": 6.911691182467816,
+        "2026": 6.950726532571028
+      }
+    },
+    {
+      "cagr_pct": 0.5007111409883302,
+      "calmar": 0.019724721228604074,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 105067.55946644663,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -2.0154688671962795,
+          "sessions": 22,
+          "within_window_max_dd_pct": -10.119400214396679
+        },
+        "YEAR_2022": {
+          "return_pct": -17.43494013064807,
+          "sessions": 251,
+          "within_window_max_dd_pct": -25.27240851080782
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -25.38495399682593,
+      "max_positions": 3,
+      "minimum_cash": 387.15461842071454,
+      "sharpe": 0.10036268341542497,
+      "sortino": 0.13895098739940362,
+      "time_in_market_pct": 22.048192771084338,
+      "total_return_pct": 5.067559466446636,
+      "universe": "ALL_16",
+      "worst_day_pct": -6.857406640739427,
+      "worst_month": "2022-06",
+      "worst_month_pct": -12.326515883795464,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -4.8010437418546275,
+        "2019": 0.07908398656339966,
+        "2020": 2.810313786689944,
+        "2021": 8.963024502565142,
+        "2022": -17.434940130648023,
+        "2023": 0.6919112575774822,
+        "2024": 6.602310402475053,
+        "2025": 5.380751141912121,
+        "2026": 5.4043440919440355
+      }
+    },
+    {
+      "cagr_pct": 4.746196527533475,
+      "calmar": 0.2244662262841999,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 158239.54949093173,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.3781249876345658,
+          "sessions": 22,
+          "within_window_max_dd_pct": -9.750662766466235
+        },
+        "YEAR_2022": {
+          "return_pct": -11.036248126795122,
+          "sessions": 251,
+          "within_window_max_dd_pct": -21.05695514751902
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -21.144368157747916,
+      "max_positions": 3,
+      "minimum_cash": 436.6457800976997,
+      "sharpe": 0.5429403795543291,
+      "sortino": 0.7700279236975112,
+      "time_in_market_pct": 22.048192771084338,
+      "total_return_pct": 58.23954949093173,
+      "universe": "ALL_16",
+      "worst_day_pct": -6.799573231227263,
+      "worst_month": "2022-06",
+      "worst_month_pct": -11.634481317270406,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -1.6099019684367,
+        "2019": 2.3966424365118977,
+        "2020": 8.025469634341675,
+        "2021": 10.882750696657384,
+        "2022": -11.036248126795034,
+        "2023": 6.174853290447246,
+        "2024": 12.606016166593935,
+        "2025": 11.110521890549752,
+        "2026": 10.24115567408308
+      }
+    },
+    {
+      "cagr_pct": 2.7677726305836536,
+      "calmar": 0.11055897748234073,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 131024.37379815368,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -1.8933910802331533,
+          "sessions": 22,
+          "within_window_max_dd_pct": -10.05790184350256
+        },
+        "YEAR_2022": {
+          "return_pct": -16.52245576848337,
+          "sessions": 251,
+          "within_window_max_dd_pct": -24.921585212513065
+        }
+      },
+      "hypothesis": "VOL_ONLY",
+      "max_dd_pct": -25.034354455980225,
+      "max_positions": 3,
+      "minimum_cash": 401.3795380749672,
+      "sharpe": 0.3390773841327536,
+      "sortino": 0.4704885354841806,
+      "time_in_market_pct": 22.048192771084338,
+      "total_return_pct": 31.024373798153682,
+      "universe": "ALL_16",
+      "worst_day_pct": -6.861526879589064,
+      "worst_month": "2022-06",
+      "worst_month_pct": -12.280496226893355,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -3.3038939196109007,
+        "2019": 2.0912514881658018,
+        "2020": 3.193369969748905,
+        "2021": 8.86852142643324,
+        "2022": -16.522455768483425,
+        "2023": 5.484077361266881,
+        "2024": 12.031941172064764,
+        "2025": 9.519432202376477,
+        "2026": 8.64715702901686
+      }
+    },
+    {
+      "cagr_pct": 1.788421105249638,
+      "calmar": 0.109085465703084,
+      "cash_mode": "ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 119177.25840887307,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -9.955875201616182,
+          "sessions": 251,
+          "within_window_max_dd_pct": -12.414756153234984
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -16.39467818854512,
+      "max_positions": 3,
+      "minimum_cash": 72.04840353397594,
+      "sharpe": 0.3116761930360597,
+      "sortino": 0.43118409560562726,
+      "time_in_market_pct": 8.393574297188755,
+      "total_return_pct": 19.177258408873055,
+      "universe": "ALL_16",
+      "worst_day_pct": -8.505249481015476,
+      "worst_month": "2022-06",
+      "worst_month_pct": -10.099506316418838,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -2.0293702421754434,
+        "2019": 0.0,
+        "2020": 19.45573777547367,
+        "2021": 2.229608822538287,
+        "2022": -9.955875201616227,
+        "2023": 2.7041163881987185,
+        "2024": 0.02125066666547326,
+        "2025": 0.7347345998739652,
+        "2026": 6.905246195321912
+      }
+    },
+    {
+      "cagr_pct": 1.0328526737083843,
+      "calmar": 0.05765274708285852,
+      "cash_mode": "ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 110705.18985657618,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.0,
+          "sessions": 22,
+          "within_window_max_dd_pct": 0.0
+        },
+        "YEAR_2022": {
+          "return_pct": -11.130619666353159,
+          "sessions": 251,
+          "within_window_max_dd_pct": -13.333886142025008
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -17.91506434591865,
+      "max_positions": 3,
+      "minimum_cash": 44.958335488634475,
+      "sharpe": 0.19436125612113628,
+      "sortino": 0.26354658127665526,
+      "time_in_market_pct": 8.393574297188755,
+      "total_return_pct": 10.70518985657618,
+      "universe": "ALL_16",
+      "worst_day_pct": -8.582579708712235,
+      "worst_month": "2022-06",
+      "worst_month_pct": -10.39582696348187,
+      "yearly_returns_pct": {
+        "2017": 0.0,
+        "2018": -2.163331955407899,
+        "2019": 0.0,
+        "2020": 15.195109418757236,
+        "2021": 0.8149197081156023,
+        "2022": -11.130619666353104,
+        "2023": 2.620539911908404,
+        "2024": -0.11534313925463113,
+        "2025": 0.48796204305454616,
+        "2026": 6.440819438952827
+      }
+    },
+    {
+      "cagr_pct": 4.201444131633614,
+      "calmar": 0.2618796017136835,
+      "cash_mode": "BIL",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 150280.38294241877,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648268184,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450706118
+        },
+        "YEAR_2022": {
+          "return_pct": -8.751146644459585,
+          "sessions": 251,
+          "within_window_max_dd_pct": -11.976236940711205
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -16.043418823536737,
+      "max_positions": 3,
+      "minimum_cash": 72.61314756378349,
+      "sharpe": 0.6810350042710595,
+      "sortino": 0.9426059108190741,
+      "time_in_market_pct": 8.393574297188755,
+      "total_return_pct": 50.28038294241877,
+      "universe": "ALL_16",
+      "worst_day_pct": -8.505264075760344,
+      "worst_month": "2022-06",
+      "worst_month_pct": -10.006665078090727,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -0.32730367064873755,
+        "2019": 2.03177126886811,
+        "2020": 20.00589551017702,
+        "2021": 2.1550911991862876,
+        "2022": -8.751146644459562,
+        "2023": 7.781341944080111,
+        "2024": 5.190849256963359,
+        "2025": 4.892224251018429,
+        "2026": 10.36803956575476
+      }
+    },
+    {
+      "cagr_pct": 3.427963191466965,
+      "calmar": 0.19761927584940647,
+      "cash_mode": "BIL",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 139597.2458652725,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": 0.20447523648265964,
+          "sessions": 22,
+          "within_window_max_dd_pct": -0.04364053450707228
+        },
+        "YEAR_2022": {
+          "return_pct": -9.94160927086064,
+          "sessions": 251,
+          "within_window_max_dd_pct": -12.663393689067792
+        }
+      },
+      "hypothesis": "GATES_ONLY",
+      "max_dd_pct": -17.346299730797544,
+      "max_positions": 3,
+      "minimum_cash": 45.31073679542443,
+      "sharpe": 0.5643555533639765,
+      "sortino": 0.7657404749409913,
+      "time_in_market_pct": 8.393574297188755,
+      "total_return_pct": 39.59724586527251,
+      "universe": "ALL_16",
+      "worst_day_pct": -8.582588814839543,
+      "worst_month": "2022-06",
+      "worst_month_pct": -10.303285352121916,
+      "yearly_returns_pct": {
+        "2017": 0.6450628361853283,
+        "2018": -0.4635927319292188,
+        "2019": 2.0317712688683764,
+        "2020": 15.725661341598162,
+        "2021": 0.7414401737331655,
+        "2022": -9.941609270860353,
+        "2023": 7.693633825980295,
+        "2024": 5.047189339322555,
+        "2025": 4.635264916800086,
+        "2026": 9.888547446113716
+      }
+    },
+    {
+      "cagr_pct": 13.491754952624913,
+      "calmar": 0.4188499585206737,
+      "cash_mode": "DIVIDEND_CASH_ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 349945.13768449344,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -11.900625630554218,
+          "sessions": 22,
+          "within_window_max_dd_pct": -26.95153581843681
+        },
+        "YEAR_2022": {
+          "return_pct": -17.1771391719009,
+          "sessions": 251,
+          "within_window_max_dd_pct": -23.107850750643454
+        }
+      },
+      "hypothesis": "SPY_buy_hold",
+      "max_dd_pct": -32.21142721435648,
+      "max_positions": 1,
+      "minimum_cash": 0.0,
+      "sharpe": 0.8259935172834054,
+      "sortino": 1.160294457089758,
+      "time_in_market_pct": 100.0,
+      "total_return_pct": 249.94513768449343,
+      "universe": "BENCHMARK",
+      "worst_day_pct": -10.346086764919882,
+      "worst_month": "2020-03",
+      "worst_month_pct": -11.900625630554229,
+      "yearly_returns_pct": {
+        "2017": 20.66772915335204,
+        "2018": -4.357984488442979,
+        "2019": 29.850701334831697,
+        "2020": 17.10554268957596,
+        "2021": 27.030341021588523,
+        "2022": -17.17713917190087,
+        "2023": 23.939926249699095,
+        "2024": 22.872297864220336,
+        "2025": 16.290136603392046,
+        "2026": 7.021877993431658
+      }
+    },
+    {
+      "cagr_pct": 13.482709698147488,
+      "calmar": 0.4185691496506654,
+      "cash_mode": "DIVIDEND_CASH_ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 349669.1939475027,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -11.900625630554195,
+          "sessions": 22,
+          "within_window_max_dd_pct": -26.9515358184368
+        },
+        "YEAR_2022": {
+          "return_pct": -17.1771391719009,
+          "sessions": 251,
+          "within_window_max_dd_pct": -23.107850750643454
+        }
+      },
+      "hypothesis": "SPY_buy_hold",
+      "max_dd_pct": -32.21142721435647,
+      "max_positions": 1,
+      "minimum_cash": 0.0,
+      "sharpe": 0.825539057510698,
+      "sortino": 1.159635270785506,
+      "time_in_market_pct": 100.0,
+      "total_return_pct": 249.6691939475027,
+      "universe": "BENCHMARK",
+      "worst_day_pct": -10.346086764919882,
+      "worst_month": "2020-03",
+      "worst_month_pct": -11.900625630554206,
+      "yearly_returns_pct": {
+        "2017": 20.618295919650876,
+        "2018": -4.35798448844279,
+        "2019": 29.850701334831765,
+        "2020": 17.105542689576005,
+        "2021": 27.030341021588523,
+        "2022": -17.177139171900645,
+        "2023": 23.93992624969914,
+        "2024": 22.872297864220336,
+        "2025": 16.290136603391915,
+        "2026": 6.981313975063763
+      }
+    },
+    {
+      "cagr_pct": 9.602086288846268,
+      "calmar": 0.38672376547345433,
+      "cash_mode": "DIVIDEND_CASH_ZERO",
+      "cost_multiple": 1,
+      "daily_observations": 2490,
+      "ending_equity": 247799.27767856105,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -4.719297207087725,
+          "sessions": 22,
+          "within_window_max_dd_pct": -16.00873694688685
+        },
+        "YEAR_2022": {
+          "return_pct": -20.42384032556158,
+          "sessions": 251,
+          "within_window_max_dd_pct": -24.491964254409748
+        }
+      },
+      "hypothesis": "SPY_TLT_60_40",
+      "max_dd_pct": -24.829315253203333,
+      "max_positions": 2,
+      "minimum_cash": 0.0,
+      "sharpe": 0.8418999373464748,
+      "sortino": 1.1872794775516058,
+      "time_in_market_pct": 100.0,
+      "total_return_pct": 147.79927767856105,
+      "universe": "BENCHMARK",
+      "worst_day_pct": -5.000875423531193,
+      "worst_month": "2022-04",
+      "worst_month_pct": -8.323427072048739,
+      "yearly_returns_pct": {
+        "2017": 16.28028946333313,
+        "2018": -3.3389588790041613,
+        "2019": 23.510709714429858,
+        "2020": 17.06654551474289,
+        "2021": 15.991803207753485,
+        "2022": -20.42384032556165,
+        "2023": 18.279696254220678,
+        "2024": 16.216594124840423,
+        "2025": 13.932806441469904,
+        "2026": 5.479394254179426
+      }
+    },
+    {
+      "cagr_pct": 9.59348907703843,
+      "calmar": 0.38637751300051415,
+      "cash_mode": "DIVIDEND_CASH_ZERO",
+      "cost_multiple": 2,
+      "daily_observations": 2490,
+      "ending_equity": 247606.96612579256,
+      "episodes": {
+        "COVID_2020_03": {
+          "return_pct": -4.719297207087725,
+          "sessions": 22,
+          "within_window_max_dd_pct": -16.00873694688685
+        },
+        "YEAR_2022": {
+          "return_pct": -20.423840325561592,
+          "sessions": 251,
+          "within_window_max_dd_pct": -24.49196425440976
+        }
+      },
+      "hypothesis": "SPY_TLT_60_40",
+      "max_dd_pct": -24.829315253203323,
+      "max_positions": 2,
+      "minimum_cash": 0.0,
+      "sharpe": 0.8412582349317687,
+      "sortino": 1.1863278067228429,
+      "time_in_market_pct": 100.0,
+      "total_return_pct": 147.60696612579255,
+      "universe": "BENCHMARK",
+      "worst_day_pct": -5.000875423531193,
+      "worst_month": "2022-04",
+      "worst_month_pct": -8.323427072048705,
+      "yearly_returns_pct": {
+        "2017": 16.232653606056125,
+        "2018": -3.338958879004139,
+        "2019": 23.510709714429968,
+        "2020": 17.066545514742803,
+        "2021": 15.991803207753552,
+        "2022": -20.42384032556164,
+        "2023": 18.279696254220944,
+        "2024": 16.216594124840533,
+        "2025": 13.932806441469815,
+        "2026": 5.440729302138569
+      }
+    }
+  ],
+  "schema": "round6_complete/v1",
+  "source_base_commit": "28812f8d0d3fdcf08aca67596ffcf55b239f06f3",
+  "table_row_counts": {
+    "controls_daily_equity.csv": 99600,
+    "controls_entry_fills.csv": 21052,
+    "controls_trade_ledger.csv": 21052,
+    "decomposition_discovery.csv": 4824,
+    "decomposition_evaluation.csv": 3914,
+    "entry_cohort_returns.csv": 2408,
+    "primary_daily_equity.csv": 89640,
+    "primary_entry_fills.csv": 9752,
+    "primary_trade_ledger.csv": 9752
+  },
+  "test_results": null
+}
