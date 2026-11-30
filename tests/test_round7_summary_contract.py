@@ -60,6 +60,7 @@ def test_round7_summary_hashes_and_h1_numbers():
     assert h1["p_primary"] == pytest.approx(0.042013825787444316, rel=1e-4)
     assert h1["p_holm_m2_conservative"] == pytest.approx(0.08402765157488863, rel=1e-4)
     assert h1["out_of_universe_verdict"] == "UNPROVEN"
+    assert 0.19 < h1["capital_mean_pct"] < 0.20
 
 
 def test_round7_h2_gdx_collateral_blocker():
@@ -79,6 +80,7 @@ def test_build_round7_out_of_universe_audit_contract():
     h1 = audit.get("r7_h1_long_only_c059") or {}
     assert h1.get("n_trades") == 314
     assert h1.get("p_holm_m2_conservative") == pytest.approx(0.08402765157488863, rel=1e-4)
+    assert 0.19 < (h1.get("capital_mean_pct") or 0) < 0.20
     h2 = audit.get("r7_h2_beta_hedged_cash_book") or {}
     assert h2.get("shortfall_usd") == pytest.approx(291.1969995023574, rel=1e-4)
 
@@ -96,6 +98,9 @@ def test_regime_portfolio_http_round7_audit():
     assert audit.get("overall_verdict") == hve.ROUND7_OVERALL_VERDICT
     assert body.get("unified_verdict") == "NO_PROVEN_EDGE"
     assert audit["r7_h1_long_only_c059"]["out_of_universe_verdict"] == "UNPROVEN"
+    cap = audit["r7_h1_long_only_c059"].get("capital_mean_pct")
+    assert cap is not None
+    assert 0.19 < cap < 0.20
 
 
 def test_vet_spy_hedge_ticket_round7_cash_verdict_on_crisis_bars():

@@ -502,7 +502,9 @@ function Round7OutOfUniverseCallout({ audit }: { audit: Round7OutOfUniverseAudit
   const h2 = audit.r7_h2_beta_hedged_cash_book;
   const bil = h1.bil_x1;
   const capMean =
-    typeof h1.capital_mean_pct === 'number' ? (h1.capital_mean_pct * 100).toFixed(3) : '—';
+    typeof h1.capital_mean_pct === 'number'
+      ? `${h1.capital_mean_pct >= 0 ? '+' : ''}${h1.capital_mean_pct.toFixed(3)}%`
+      : '—';
   const unadjP = typeof h1.p_primary === 'number' ? h1.p_primary.toFixed(3) : '—';
   const holmP =
     typeof h1.p_holm_m2_conservative === 'number'
@@ -525,8 +527,7 @@ function Round7OutOfUniverseCallout({ audit }: { audit: Round7OutOfUniverseAudit
       <div className="text-[10px] font-mono text-text-primary space-y-1.5 leading-relaxed">
         <div>
           <span className="text-text-muted uppercase text-[9px]">R7_H1 · Long-only C059</span>{' '}
-          {h1.n_trades ?? '—'} trades / {h1.n_entry_days ?? '—'} entry days · cohort
-          +{capMean}% ·{' '}
+          {h1.n_trades ?? '—'} trades / {h1.n_entry_days ?? '—'} entry days · cohort {capMean} ·{' '}
           {bil ? (
             <>
               BIL $100k → ${(bil.ending_equity ?? 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} (
