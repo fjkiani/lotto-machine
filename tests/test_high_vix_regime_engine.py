@@ -95,19 +95,32 @@ def test_capitulation_requires_backwardation_when_vix3m_present():
     assert cap["empirical_card_1d"]["hypothesis"] == hve.ROUND4_H1_HYPOTHESIS
 
 
-def test_capitulation_snapback_long_fires_on_high_vix_downtrend():
+def test_capitulation_snapback_long_fail_closed_without_vix3m():
     bars = _synthetic_bars(last_ret=-0.02, penult_ret=-0.01)
     vix = _vix_series_for_dates(bars, 25.0)
     feats = hve.compute_point_in_time_features(bars, vix)
-    assert feats["regime"] == "HIGH"
-    assert feats["sma20"] < feats["sma50"]
-    assert feats["ret5"] < 0
-    assert feats["ret1"] < 0
+    assert feats["vix3m"] is None
 
     out = hve.evaluate_symbol_signals("SPY", feats)
-    cap = next(s for s in out["signals"] if s["signal_type"] == "H1_CAPITULATION_LONG_1D")
-    assert cap["action"] == "LONG"
+    assert not any(s["signal_type"] == "H1_CAPITULATION_LONG_1D" for s in out["signals"])
+    cap = next(s for s in out["signals"] if s["signal_type"] == "CAPITULATION_SNAPBACK_LONG")
+    assert cap["empirical_card_1d"]["candidate"] == hve.CAPITULATION_CANDIDATE
     assert cap.get("backwardation_unverified") is True
+
+
+def test_contango_suppresses_capitulation_long():
+    bars = _synthetic_bars(last_ret=-0.02, penult_ret=-0.01)
+    days = [d.strftime("%Y-%m-%d") for d in bars.index]
+    vix = pd.Series({d: 28.0 for d in days})
+    vix3m = pd.Series({d: 32.0 for d in days})
+    feats = hve.compute_point_in_time_features(bars, vix, vix3m)
+    assert feats["vix_backwardation"] is False
+
+    out = hve.evaluate_symbol_signals("SPY", feats)
+    assert not any(
+        s["signal_type"] in ("H1_CAPITULATION_LONG_1D", "CAPITULATION_SNAPBACK_LONG")
+        for s in out["signals"]
+    )
 
 
 def test_h3_frozen_mean_reversion_long_on_large_down_move():
@@ -123,15 +136,29 @@ def test_h3_frozen_mean_reversion_long_on_large_down_move():
     assert mr["empirical_card_1d"]["evidence_tier"] == hve.ROUND4_EVIDENCE_TIER_H3
 
 
-def test_high_vix_mean_reversion_exploratory_short_unfrozen():
-    bars = _synthetic_bars(last_ret=0.012, penult_ret=-0.001)
+def test_h2_short_rip_veto_registered_on_high_vix_up_rip():
+    bars = _synthetic_bars(last_ret=0.02, penult_ret=0.005)
     vix = _vix_series_for_dates(bars, 24.0)
     feats = hve.compute_point_in_time_features(bars, vix)
 
     out = hve.evaluate_symbol_signals("QQQ", feats)
-    mr = next(s for s in out["signals"] if s["signal_type"] == "HIGH_VIX_MEAN_REVERSION_1D")
-    assert mr["action"] == "SHORT"
-    assert mr.get("exploratory_unfrozen") is True
+    assert not any(s.get("action") == "SHORT" for s in out["signals"])
+    veto = next(v for v in out["vetoes"] if v["veto_type"] == "H2_SHORT_RIP_KILLED_ROUND4")
+    assert veto["blocked_action"] == "SHORT"
+
+
+def test_vet_proposed_short_blocked_on_h2_rip():
+    bars = _synthetic_bars(last_ret=0.02, penult_ret=0.005)
+    vix = _vix_series_for_dates(bars, 25.0)
+    result = hve.vet_proposed_trade(
+        "SPY",
+        "SHORT",
+        kill_count=0,
+        data_override={"SPY": bars},
+        vix_override=vix,
+    )
+    assert result["approved"] is False
+    assert result["veto"]["veto_type"] == "H2_SHORT_RIP_KILLED_ROUND4"
 
 
 def test_mid_vix_abstains_from_high_vix_signals():
@@ -259,7 +286,12 @@ def test_round3_clean_setups_replay_capitulation_and_mean_reversion():
         feats = hve.coerce_round3_feature_returns(row["point_in_time_features"])
         out = hve.evaluate_symbol_signals(row.get("symbol", "SPY"), feats)
         sig = next(
-            (s for s in out["signals"] if s["signal_type"] == "H1_CAPITULATION_LONG_1D"),
+            (
+                s
+                for s in out["signals"]
+                if s["signal_type"]
+                in ("H1_CAPITULATION_LONG_1D", "CAPITULATION_SNAPBACK_LONG")
+            ),
             None,
         )
         if sig and sig["action"] == "LONG":
@@ -271,17 +303,55 @@ def test_round3_clean_setups_replay_capitulation_and_mean_reversion():
         feats = hve.coerce_round3_feature_returns(row["point_in_time_features"])
         out = hve.evaluate_symbol_signals(row.get("symbol", "SPY"), feats)
         proposed = (row.get("proposed_direction") or "").upper()
-        sig = None
-        for s in out["signals"]:
-            if s["signal_type"] == "H3_HighVIX_MeanRev_1d" and s["action"] == proposed:
-                sig = s
-                break
-            if s.get("exploratory_unfrozen") and s["action"] == proposed:
-                sig = s
-                break
+        sig = next(
+            (
+                s
+                for s in out["signals"]
+                if s["signal_type"] == "H3_HighVIX_MeanRev_1d" and s["action"] == proposed
+            ),
+            None,
+        )
         if sig:
             mr_hits += 1
     assert mr_hits >= 25
+
+
+def test_oracle_analyze_h2_veto_downgrades_short(monkeypatch):
+    from backend.app.api.v1 import oracle as oracle_mod
+
+    bars = _synthetic_bars(last_ret=0.02, penult_ret=0.005)
+    vix = _vix_series_for_dates(bars, 25.0)
+
+    monkeypatch.setattr(hve, "_fetch_yfinance_history", lambda _sym, period="6mo": bars)
+    monkeypatch.setattr(hve, "_vix_series_from_fetch", lambda: vix)
+    monkeypatch.setattr(hve, "_vix3m_series_from_fetch", lambda: None)
+
+    def _fake_decide(*_a, **_k):
+        return {
+            "action": "SHORT",
+            "sentence": "test short rip",
+            "confidence": 0.7,
+            "model": "test",
+            "tier": "decision",
+        }
+
+    monkeypatch.setattr(oracle_mod, "decide_buy_sell", _fake_decide)
+    monkeypatch.setattr(oracle_mod, "provider_configured", lambda _p: True)
+    monkeypatch.setattr(oracle_mod, "active_provider", lambda _p=None: "gemini")
+
+    app = FastAPI()
+    app.include_router(oracle_mod.router, prefix="/api/v1")
+    client = TestClient(app)
+    resp = client.post(
+        "/api/v1/oracle/analyze",
+        json={"symbol": "SPY", "kill_chain_snapshot": None, "provider": "gemini"},
+        params={"provider": "gemini"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["action"] == "WATCH"
+    assert body["vetoed_original_action"] == "SHORT"
+    assert body["regime_gate"]["veto"]["veto_type"] == "H2_SHORT_RIP_KILLED_ROUND4"
 
 
 def test_oracle_analyze_attaches_regime_gate(monkeypatch):
@@ -375,14 +445,15 @@ def test_regime_portfolio_http_gemini_overlay_audit():
     assert audit.get("n_total_live_calls") == 536
 
 
-def _high_vix_capitulation_bars() -> tuple[pd.DataFrame, pd.Series]:
+def _high_vix_capitulation_bars() -> tuple[pd.DataFrame, pd.Series, pd.Series]:
     bars = _synthetic_bars(last_ret=-0.02, penult_ret=-0.01)
     vix = _vix_series_for_dates(bars, 28.0)
-    return bars, vix
+    vix3m = pd.Series({d: 24.0 for d in vix.index})
+    return bars, vix, vix3m
 
 
 def test_vet_gemini_sell_does_not_veto_approved_long(monkeypatch):
-    bars, vix = _high_vix_capitulation_bars()
+    bars, vix, vix3m = _high_vix_capitulation_bars()
 
     def _fake_gemini(_ctx, include):
         if not include:
@@ -401,9 +472,9 @@ def test_vet_gemini_sell_does_not_veto_approved_long(monkeypatch):
         kill_count=0,
         data_override={"SPY": bars},
         vix_override=vix,
+        vix3m_override=vix3m,
         include_gemini_decision=True,
     )
-  # vix3m for backwardation — inject via compute by patching series fetch is harder; unverified backwardation still allows H1
     assert result["approved"] is True
     assert result["veto"] is None
     assert result["gemini_conviction"]["advisory_only"] is True
@@ -413,7 +484,7 @@ def test_vet_gemini_sell_does_not_veto_approved_long(monkeypatch):
 
 
 def test_vet_gemini_no_trade_does_not_veto_approved_long(monkeypatch):
-    bars, vix = _high_vix_capitulation_bars()
+    bars, vix, vix3m = _high_vix_capitulation_bars()
 
     def _fake_gemini(_ctx, include):
         if not include:
@@ -427,6 +498,7 @@ def test_vet_gemini_no_trade_does_not_veto_approved_long(monkeypatch):
         kill_count=0,
         data_override={"SPY": bars},
         vix_override=vix,
+        vix3m_override=vix3m,
         include_gemini_decision=True,
     )
     assert result["approved"] is True
