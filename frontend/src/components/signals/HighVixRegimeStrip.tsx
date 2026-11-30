@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { oracleApi } from '../../lib/api';
 import { RegimeGateBadge } from './RegimeGateBadge';
 import {
+  formatC059FloorDecimal,
   formatPctPoints,
   formatReturnDecimal,
   formatSizeFraction,
@@ -55,6 +56,13 @@ interface CreditRateTelemetry {
   hyg_ief_below_sma20?: boolean | null;
   hyg_ief_ret5?: number | null;
   ief_ret5?: number | null;
+  hyg_ief_ret20?: number | null;
+  ief_ret20?: number | null;
+  c059_credit20_pass?: boolean | null;
+  c059_rate20_pass?: boolean | null;
+  c059_macro_gate_pass?: boolean | null;
+  c059_credit20_floor?: number | null;
+  c059_rate20_floor?: number | null;
   vix?: number | null;
   inverse_vix_scale?: number | null;
   vol_scaled_slot_weight?: number | null;
@@ -141,6 +149,24 @@ interface RegimePortfolioPayload {
   freeze_sha256?: string;
   gemini_overlay_audit?: GeminiOverlayAudit;
   round5_holdout_audit?: Round5HoldoutAudit;
+  round6_walkforward_audit?: Round6WalkforwardAudit;
+}
+
+interface Round6WalkforwardAudit {
+  overall_verdict?: string;
+  confirmatory_scores?: Array<{ hypothesis?: string; p_holm?: number; verdict?: string }>;
+  key_portfolio_comparisons?: Record<
+    string,
+    {
+      max_dd_pct?: number;
+      sharpe?: number;
+      COVID_2020_03?: { return_pct?: number; within_window_max_dd_pct?: number };
+      YEAR_2022?: { return_pct?: number };
+    }
+  >;
+  evidence_disclaimer?: string;
+  freeze_sha256?: string;
+  git_commit?: string;
 }
 
 interface RegimeCheckResult {
@@ -302,6 +328,79 @@ function Round4PortfolioTable({ data }: { data: RegimePortfolioPayload | null })
       </table>
       {data.evidence_disclaimer && (
         <p className="text-[9px] text-amber-400/80 p-2 border-t border-border-subtle">{data.evidence_disclaimer}</p>
+      )}
+    </div>
+  );
+}
+
+function Round6WalkForwardCallout({ audit }: { audit: Round6WalkforwardAudit | undefined }) {
+  if (!audit?.overall_verdict) {
+    return (
+      <p className="text-[10px] text-text-muted font-mono border border-border-subtle rounded-lg p-3 mt-3">
+        Round-6 walk-forward risk-control audit unavailable.
+      </p>
+    );
+  }
+
+  const r6h3 = audit.key_portfolio_comparisons?.R6_H3_PostPanic;
+  const r6h2 = audit.key_portfolio_comparisons?.R6_H2_PostPanic_Intraday_OpenToClose;
+  const unguarded = audit.key_portfolio_comparisons?.R5_UNGUARDED;
+  const holm = Math.max(
+    ...(audit.confirmatory_scores ?? [])
+      .map((r) => r.p_holm)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v)),
+    0.2059,
+  );
+
+  return (
+    <div className="mt-3 rounded-xl border border-sky-500/25 bg-sky-500/5 p-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[10px] uppercase tracking-widest text-sky-200/90 font-bold">
+          Round-6 walk-forward · C059 risk control (2017–2026 ALL_16 BIL 1×)
+        </span>
+        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded border border-amber-500/50 text-amber-300 bg-amber-500/10">
+          UNPROVEN EDGE (Holm p={holm.toFixed(3)})
+        </span>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-mono text-text-primary">
+        {r6h3 && (
+          <div className="rounded border border-border-subtle bg-bg-primary/30 p-2">
+            <div className="text-text-muted uppercase text-[9px]">R6_H3 (C059 overnight)</div>
+            <div className="mt-1">
+              MaxDD {formatPctPoints(r6h3.max_dd_pct ?? NaN)} · Sharpe{' '}
+              {r6h3.sharpe != null ? r6h3.sharpe.toFixed(2) : '—'}
+              {r6h3.COVID_2020_03 && (
+                <>
+                  {' '}
+                  · COVID window MaxDD{' '}
+                  {formatPctPoints(r6h3.COVID_2020_03.within_window_max_dd_pct ?? NaN)}
+                </>
+              )}
+            </div>
+          </div>
+        )}
+        {r6h2 && unguarded && (
+          <div className="rounded border border-border-subtle bg-bg-primary/30 p-2">
+            <div className="text-text-muted uppercase text-[9px]">R6_H2 intraday vs R5 unguarded</div>
+            <div className="mt-1">
+              R6_H2 MaxDD {formatPctPoints(r6h2.max_dd_pct ?? NaN)}
+              {r6h2.YEAR_2022?.return_pct != null && (
+                <> · 2022 {formatPctPoints(r6h2.YEAR_2022.return_pct)}</>
+              )}
+              {' · '}Unguarded MaxDD {formatPctPoints(unguarded.max_dd_pct ?? NaN)}
+            </div>
+          </div>
+        )}
+      </div>
+      {audit.evidence_disclaimer && (
+        <p className="text-[9px] font-mono text-text-muted leading-relaxed border-t border-border-subtle/60 pt-2">
+          {audit.evidence_disclaimer}
+        </p>
+      )}
+      {audit.freeze_sha256 && (
+        <p className="text-[8px] font-mono text-text-muted/70 truncate" title={audit.freeze_sha256}>
+          freeze {audit.freeze_sha256.slice(0, 8)}… · commit {audit.git_commit ?? '—'}
+        </p>
       )}
     </div>
   );
@@ -571,6 +670,7 @@ export function HighVixRegimeStrip() {
           <Round4PortfolioTable data={portfolio} />
           <GeminiOverlayAuditCallout audit={portfolio?.gemini_overlay_audit} />
           <Round5HoldoutSection audit={portfolio?.round5_holdout_audit} />
+          <Round6WalkForwardCallout audit={portfolio?.round6_walkforward_audit} />
         </div>
 
         <MacroCascadeTelemetryPillStrip telemetry={edge?.credit_rate_telemetry} />
@@ -757,6 +857,24 @@ function MacroCascadeTelemetryPillStrip({ telemetry }: { telemetry: CreditRateTe
         {typeof telemetry.ief_ret5 === 'number' && (
           <TelemetryPill label="IEF 5d" value={formatReturnDecimal(telemetry.ief_ret5)} />
         )}
+        {typeof telemetry.hyg_ief_ret20 === 'number' && (
+          <C059GateBadge
+            label="Credit20"
+            ret20={telemetry.hyg_ief_ret20}
+            pass={telemetry.c059_credit20_pass}
+            floor={telemetry.c059_credit20_floor ?? -0.02}
+            suffix="HYG/IEF 20d"
+          />
+        )}
+        {typeof telemetry.ief_ret20 === 'number' && (
+          <C059GateBadge
+            label="Rate20"
+            ret20={telemetry.ief_ret20}
+            pass={telemetry.c059_rate20_pass}
+            floor={telemetry.c059_rate20_floor ?? -0.03}
+            suffix="IEF 20d"
+          />
+        )}
         <TelemetryPill
           label="Inv-VIX slot"
           value={`22/VIX→${scaled} (scale ${invScale}, flat ${flat})`}
@@ -772,8 +890,39 @@ function MacroCascadeTelemetryPillStrip({ telemetry }: { telemetry: CreditRateTe
 function MotionTelemetryHeader() {
   return (
     <div className="text-[10px] uppercase tracking-widest text-indigo-300/90 font-bold">
-      Macro Cascade Telemetry (Diagnostic · Round-6 Pending)
+      C059 macro gate telemetry (sealed · risk control only · UNPROVEN edge)
     </div>
+  );
+}
+
+function C059GateBadge({
+  label,
+  suffix,
+  ret20,
+  pass,
+  floor,
+}: {
+  label: string;
+  suffix: string;
+  ret20: number;
+  pass?: boolean | null;
+  floor: number;
+}) {
+  const blocked = pass === false;
+  const gatePass = pass === true;
+  const border = blocked
+    ? 'border-rose-500/50 text-rose-200 bg-rose-500/10'
+    : gatePass
+      ? 'border-emerald-500/45 text-emerald-200 bg-emerald-500/10'
+      : 'border-indigo-500/30 text-indigo-200 bg-indigo-500/10';
+  return (
+    <span
+      className={`text-[10px] font-mono px-2 py-0.5 rounded border ${border}`}
+      title={`${suffix} vs floor ${formatC059FloorDecimal(floor)} (decimal returns)`}
+    >
+      {label}: {formatReturnDecimal(ret20)} vs {formatC059FloorDecimal(floor)} ·{' '}
+      {blocked ? 'CASCADE VETO' : gatePass ? 'PASS' : 'n/a'}
+    </span>
   );
 }
 

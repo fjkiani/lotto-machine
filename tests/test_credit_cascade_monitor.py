@@ -9,7 +9,9 @@ from fastapi.testclient import TestClient
 
 from backend.app.signals import high_vix_regime_engine as hve
 from backend.app.signals.credit_cascade_monitor import (
-    GATING_STATUS_ROUND6_PENDING,
+    GATING_STATUS_ROUND6_SEALED,
+    ROUND6_C059_CREDIT20_FLOOR,
+    ROUND6_C059_RATE20_FLOOR,
     compute_credit_cascade_telemetry,
 )
 
@@ -79,7 +81,7 @@ def test_2008_style_credit_collapse_telemetry():
 
     assert tel["status"] == "ok"
     assert tel["diagnostic_only"] is True
-    assert tel["gating_status"] == GATING_STATUS_ROUND6_PENDING
+    assert tel["gating_status"] == GATING_STATUS_ROUND6_SEALED
     assert tel["hyg_ief_below_sma20"] is True
     assert tel["hyg_ief_ret5"] < -0.05
     assert tel["inverse_vix_scale"] == pytest.approx(22.0 / 70.0, rel=1e-6)
@@ -144,7 +146,7 @@ def test_data_override_without_credit_overrides_skips_network(monkeypatch):
     )
     tel = edge["credit_rate_telemetry"]
     assert tel["status"] == "unavailable"
-    assert tel["gating_status"] == GATING_STATUS_ROUND6_PENDING
+    assert tel["gating_status"] == GATING_STATUS_ROUND6_SEALED
 
 
 def test_h1_h3_and_vet_unchanged_by_credit_telemetry(monkeypatch):
@@ -193,6 +195,91 @@ def test_h1_h3_and_vet_unchanged_by_credit_telemetry(monkeypatch):
     assert vet_base["approved"] == vet_after["approved"]
     assert vet_base.get("veto") == vet_after.get("veto")
     assert vet_base["sizing"] == vet_after["sizing"]
+
+
+def test_c059_twenty_session_returns_and_boundary_pass():
+    n = 25
+    hyg = _credit_price_series("2022-01-03", n, 80.0, 0.0)
+    hyg.iloc[-21:] = hyg.iloc[-22] * np.cumprod(1.0 + np.r_[0.0, np.full(20, -0.0005)])
+    ief_rets = np.zeros(n)
+    ief_rets[-20:] = -0.0015
+    ief = _credit_price_series("2022-01-03", n, 105.0, ief_rets)
+
+    tel = compute_credit_cascade_telemetry(
+        as_of_day=hyg.index[-1],
+        hyg_override=hyg,
+        ief_override=ief,
+        allow_network=False,
+    )
+
+    assert tel["status"] == "ok"
+    assert tel["hyg_ief_ret20"] is not None
+    assert tel["ief_ret20"] is not None
+    assert tel["hyg_ief_ret20"] == pytest.approx(
+        (hyg.iloc[-1] / ief.iloc[-1]) / (hyg.iloc[-21] / ief.iloc[-21]) - 1.0,
+        rel=1e-9,
+    )
+    assert tel["c059_credit20_pass"] == (tel["hyg_ief_ret20"] >= ROUND6_C059_CREDIT20_FLOOR)
+    assert tel["c059_rate20_pass"] == (tel["ief_ret20"] >= ROUND6_C059_RATE20_FLOOR)
+    assert tel["c059_macro_gate_pass"] == (
+        tel["c059_credit20_pass"] and tel["c059_rate20_pass"]
+    )
+
+
+def test_c059_credit20_floor_boundary_exact():
+    n = 22
+    ief = _credit_price_series("2024-01-02", n, 100.0, 0.0)
+    hyg = _credit_price_series("2024-01-02", n, 98.0, 0.0)
+    hyg.iloc[-1] = 96.04  # HYG/IEF 20d return exactly -2.0% at flat IEF=100
+
+    tel = compute_credit_cascade_telemetry(
+        as_of_day=hyg.index[-1],
+        hyg_override=hyg,
+        ief_override=ief,
+        allow_network=False,
+    )
+    assert tel["hyg_ief_ret20"] == pytest.approx(ROUND6_C059_CREDIT20_FLOOR, abs=1e-6)
+    assert tel["c059_credit20_pass"] is True
+
+
+def test_c059_rate20_floor_veto_below_boundary():
+    n = 22
+    ief = _credit_price_series("2024-01-02", n, 100.0, 0.0)
+    ief.iloc[-1] = ief.iloc[-21] * (1.0 + ROUND6_C059_RATE20_FLOOR - 0.001)
+    hyg = _credit_price_series("2024-01-02", n, 100.0, 0.0)
+
+    tel = compute_credit_cascade_telemetry(
+        as_of_day=hyg.index[-1],
+        hyg_override=hyg,
+        ief_override=ief,
+        allow_network=False,
+    )
+    assert tel["ief_ret20"] < ROUND6_C059_RATE20_FLOOR
+    assert tel["c059_rate20_pass"] is False
+    assert tel["c059_macro_gate_pass"] is False
+
+
+def test_twenty_session_point_in_time_excludes_future_bars():
+    n = 30
+    hyg = _credit_price_series("2008-09-01", n, 100.0, 0.0)
+    ief = _credit_price_series("2008-09-01", n, 90.0, 0.0)
+    as_of = hyg.index[24]
+    future_hyg = hyg.copy()
+    future_hyg.iloc[-3:] = 10.0
+
+    tel = compute_credit_cascade_telemetry(
+        as_of_day=as_of,
+        hyg_override=future_hyg,
+        ief_override=ief,
+        allow_network=False,
+    )
+    assert tel["status"] == "ok"
+    assert tel["as_of_day"] == as_of
+    ratio_asof = (hyg.loc[as_of] / ief.loc[as_of]) / (
+        hyg.loc[hyg.index[hyg.index.get_loc(as_of) - 20]]
+        / ief.loc[ief.index[ief.index.get_loc(as_of) - 20]]
+    ) - 1.0
+    assert tel["hyg_ief_ret20"] == pytest.approx(ratio_asof, rel=1e-9)
 
 
 def test_regime_edge_http_credit_rate_telemetry_contract(monkeypatch):
@@ -250,8 +337,10 @@ def test_regime_edge_http_credit_rate_telemetry_contract(monkeypatch):
 
     assert tel.get("status") == "ok"
     assert tel.get("diagnostic_only") is True
-    assert tel.get("gating_status") == GATING_STATUS_ROUND6_PENDING
+    assert tel.get("gating_status") == GATING_STATUS_ROUND6_SEALED
     assert isinstance(tel.get("hyg_ief_ratio"), (int, float))
+    assert "hyg_ief_ret20" in tel
+    assert "c059_macro_gate_pass" in tel
     assert isinstance(tel.get("hyg_ief_below_sma20"), bool)
     assert tel.get("hyg_ief_ret5") is not None
     assert tel.get("ief_ret5") is not None

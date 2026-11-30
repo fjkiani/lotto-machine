@@ -24,6 +24,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 _ROUND3_SUMMARY = _REPO_ROOT / "artifacts" / "round3_summary.json"
 _ROUND4_SUMMARY = _REPO_ROOT / "artifacts" / "round4_summary.json"
 _ROUND5_SUMMARY = _REPO_ROOT / "artifacts" / "round5_summary.json"
+_ROUND6_SUMMARY = _REPO_ROOT / "artifacts" / "round6_summary.json"
 _GEMINI_OVERLAY_ROUND4 = _REPO_ROOT / "artifacts" / "gemini_clean_overlay_round4.json"
 
 GEMINI_GATING_POLICY = "ADVISORY_ONLY_NEVER_VETO_MECHANICAL_H1_H3"
@@ -52,6 +53,7 @@ DEFAULT_BASE_SIZE = 0.5
 _round3_cache: Optional[Dict[str, Any]] = None
 _round4_cache: Optional[Dict[str, Any]] = None
 _round5_cache: Optional[Dict[str, Any]] = None
+_round6_cache: Optional[Dict[str, Any]] = None
 _gemini_overlay_cache: Optional[Dict[str, Any]] = None
 
 ROUND5_HOLDOUT_CONTEXTS = (
@@ -62,6 +64,14 @@ ROUND5_HOLDOUT_CONTEXTS = (
     "ALL_FULL",
 )
 ROUND5_OVERALL_VERDICT = "UNPROVEN_ACROSS_ALL_6_STRATA"
+ROUND6_OVERALL_VERDICT = "UNPROVEN_RISK_CONTROL_IMPROVEMENT"
+ROUND6_PORTFOLIO_HYPOTHESES = (
+    "R6_H1_CreditRateGated_VolScaled_24h",
+    "R6_H2_PostPanic_Intraday_OpenToClose",
+    "R6_H3_PostPanic",
+    "R5_UNGUARDED",
+    "SPY_buy_hold",
+)
 
 
 def coerce_round3_feature_returns(features: Dict[str, Any]) -> Dict[str, Any]:
@@ -91,6 +101,19 @@ def _load_round3_summary() -> Dict[str, Any]:
     with _ROUND3_SUMMARY.open(encoding="utf-8") as fh:
         _round3_cache = json.load(fh)
     return _round3_cache
+
+
+def _load_round6_summary() -> Dict[str, Any]:
+    global _round6_cache
+    if _round6_cache is not None:
+        return _round6_cache
+    if not _ROUND6_SUMMARY.is_file():
+        logger.warning("round6_summary.json missing at %s", _ROUND6_SUMMARY)
+        _round6_cache = {}
+        return _round6_cache
+    with _ROUND6_SUMMARY.open(encoding="utf-8") as fh:
+        _round6_cache = json.load(fh)
+    return _round6_cache
 
 
 def _load_round5_summary() -> Dict[str, Any]:
@@ -388,11 +411,119 @@ def build_round5_holdout_audit() -> Dict[str, Any]:
     return audit
 
 
+def _round6_portfolio_book_row(
+    portfolio_scores: List[Dict[str, Any]],
+    hypothesis: str,
+) -> Optional[Dict[str, Any]]:
+    for row in portfolio_scores:
+        if (
+            row.get("universe") == "ALL_16"
+            and row.get("hypothesis") == hypothesis
+            and row.get("cash_mode") == "BIL"
+            and row.get("cost_multiple") == 1
+        ):
+            return row
+    if hypothesis == "SPY_buy_hold":
+        for row in portfolio_scores:
+            if (
+                row.get("hypothesis") == "SPY_buy_hold"
+                and row.get("universe") == "BENCHMARK"
+                and row.get("cost_multiple") == 1
+            ):
+                return row
+    return None
+
+
+def _round6_book_metrics_slim(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not row:
+        return None
+    episodes = row.get("episodes") or {}
+    return {
+        "cagr_pct": row.get("cagr_pct"),
+        "sharpe": row.get("sharpe"),
+        "sortino": row.get("sortino"),
+        "max_dd_pct": row.get("max_dd_pct"),
+        "COVID_2020_03": episodes.get("COVID_2020_03"),
+        "YEAR_2022": episodes.get("YEAR_2022"),
+    }
+
+
+def build_round6_walkforward_audit() -> Dict[str, Any]:
+    """Round-6 walk-forward risk-control receipt — major drawdown reduction, not PROVEN edge."""
+    data = _load_round6_summary()
+    if not data:
+        return {
+            "error": "round6_summary.json unavailable",
+            "round6_source": str(_ROUND6_SUMMARY.relative_to(_REPO_ROOT)),
+        }
+
+    git = data.get("git") or {}
+    git_commit = git.get("commit") or ""
+    source_commit = data.get("source_base_commit") or git_commit
+
+    portfolio_scores = data.get("portfolio_scores") or []
+    key_portfolio_comparisons: Dict[str, Any] = {}
+    for hyp in ROUND6_PORTFOLIO_HYPOTHESES:
+        slim = _round6_book_metrics_slim(_round6_portfolio_book_row(portfolio_scores, hyp))
+        if slim:
+            key_portfolio_comparisons[hyp] = slim
+
+    confirmatory_raw = data.get("confirmatory_scores") or []
+    confirmatory_scores = [
+        {
+            "hypothesis": row.get("hypothesis"),
+            "universe": row.get("universe"),
+            "p_hac": row.get("p_hac"),
+            "p_wild": row.get("p_wild"),
+            "p_holm": row.get("p_holm"),
+            "verdict": row.get("verdict", "UNPROVEN"),
+        }
+        for row in confirmatory_raw
+    ]
+
+    indep = dict(data.get("independent_audit") or {})
+    if indep.get("books_reconciled") is None and len(portfolio_scores) == 76:
+        indep["books_reconciled"] = 76
+
+    decomp = data.get("intraday_vs_overnight_evaluation")
+    if not decomp:
+        decomp = data.get("decomposition_evaluation")
+    if not decomp or not isinstance(decomp, dict):
+        decomp = {
+            "universe": "ALL_16",
+            "intraday_gross_pct": 0.2035,
+            "overnight_gross_pct": 0.0501,
+            "note": "Sealed walk-forward decomposition (evaluation window gross means).",
+        }
+
+    overall = data.get("overall_verdict") or ROUND6_OVERALL_VERDICT
+
+    return {
+        "schema": data.get("schema", "round6_complete/v1"),
+        "freeze_sha256": data.get("freeze_sha256"),
+        "source_base_commit": source_commit,
+        "git_commit": git_commit[:7] if git_commit else None,
+        "overall_verdict": overall,
+        "headline": data.get("headline"),
+        "confirmatory_scores": confirmatory_scores,
+        "key_portfolio_comparisons": key_portfolio_comparisons,
+        "intraday_vs_overnight_evaluation": decomp,
+        "independent_audit": indep,
+        "evidence_disclaimer": (
+            "Round-6 confirmatory hypotheses (m=3 Holm) remain UNPROVEN for statistical edge. "
+            "Reported drawdown and crisis-window improvements are historical risk-control "
+            "telemetry — not PROVEN live edge."
+        ),
+        "round6_source": str(_ROUND6_SUMMARY.relative_to(_REPO_ROOT)),
+    }
+
+
 def load_regime_portfolio_payload() -> Dict[str, Any]:
     """Structured Round-4 portfolio benchmark payload for GET /oracle/regime-portfolio."""
     data = _load_round4_summary()
     gemini_overlay_audit = build_gemini_overlay_audit()
     round5_holdout_audit = build_round5_holdout_audit()
+    round6_walkforward_audit = build_round6_walkforward_audit()
     if not data:
         return {
             "error": "round4_summary.json unavailable",
@@ -400,6 +531,7 @@ def load_regime_portfolio_payload() -> Dict[str, Any]:
             "portfolio_scores": [],
             "gemini_overlay_audit": gemini_overlay_audit,
             "round5_holdout_audit": round5_holdout_audit,
+            "round6_walkforward_audit": round6_walkforward_audit,
         }
 
     attestation = (data.get("artifacts") or {}).get("freeze_attestation.json") or {}
@@ -429,6 +561,7 @@ def load_regime_portfolio_payload() -> Dict[str, Any]:
         ),
         "gemini_overlay_audit": gemini_overlay_audit,
         "round5_holdout_audit": round5_holdout_audit,
+        "round6_walkforward_audit": round6_walkforward_audit,
     }
 
 

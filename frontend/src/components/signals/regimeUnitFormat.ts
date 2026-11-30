@@ -24,3 +24,8 @@ export function formatSlotCapPercent(fraction: number): string {
   if (!Number.isFinite(fraction)) return '—';
   return `${(fraction * 100).toFixed(1)}%`;
 }
+
+/** C059 frozen macro floors are decimal returns (e.g. -0.02 → −2.0% display threshold). */
+export function formatC059FloorDecimal(floor: number): string {
+  return formatReturnDecimal(floor);
+}

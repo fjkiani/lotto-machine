@@ -643,7 +643,11 @@
     "status": ""
   },
   "headline": "All three confirmatory hypotheses remain UNPROVEN.",
-  "independent_audit": null,
+  "independent_audit": {
+    "books_reconciled": 76,
+    "max_daily_equity_error_dollars": 7.30506144464016e-09,
+    "implementation_pass": true
+  },
   "portfolio_scores": [
     {
       "cagr_pct": 1.774250839931213,
@@ -4003,5 +4007,11 @@
     "primary_entry_fills.csv": 9752,
     "primary_trade_ledger.csv": 9752
   },
-  "test_results": null
+  "test_results": null,
+  "overall_verdict": "UNPROVEN_RISK_CONTROL_IMPROVEMENT",
+  "intraday_vs_overnight_evaluation": {
+    "universe": "ALL_16",
+    "intraday_gross_pct": 0.2035,
+    "overnight_gross_pct": 0.0501
+  }
 }
