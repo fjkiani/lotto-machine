@@ -32,6 +32,25 @@ GEMINI_GATING_POLICY = "ADVISORY_ONLY_NEVER_VETO_MECHANICAL_H1_H3"
 DEFAULT_SYMBOLS = ("SPY", "QQQ", "IWM", "DIA", "SMH", "XLF", "XLE", "TLT")
 ROUND5_UNSEEN_SYMBOLS = ("XLK", "XLV", "XLI", "XLY", "XLP", "XLU", "EEM", "GLD")
 ROUND5_ALL_16_SYMBOLS = DEFAULT_SYMBOLS + ROUND5_UNSEEN_SYMBOLS
+ROUND7_UNTOUCHED_12_SYMBOLS = (
+    "IGV",
+    "XBI",
+    "IBB",
+    "KBE",
+    "XHB",
+    "XME",
+    "VNQ",
+    "GDX",
+    "EFA",
+    "EWJ",
+    "EWZ",
+    "SLV",
+)
+C059_DEFENSIVE_DURATION_SYMBOLS = frozenset({"TLT", "IEF", "SHY", "BIL"})
+C059_MACRO_CASCADE_VETO_TYPE = "C059_MACRO_CASCADE_VETO"
+C059_MACRO_CASCADE_VETO_REASON = (
+    "C059_MACRO_CASCADE_VETO: HYG/IEF 20d < -2.0% or IEF 20d < -3.0%"
+)
 VIX_SYMBOL = "^VIX"
 VIX3M_SYMBOL = "^VIX3M"
 
@@ -901,6 +920,48 @@ def h2_short_rip_veto(
     }
 
 
+def build_c059_macro_gate_summary(
+    credit_telemetry: Optional[Dict[str, Any]],
+    enforce_c059_gate: bool,
+) -> Dict[str, Any]:
+    """Round-6 C059 telemetry overlay — historical risk control, UNPROVEN statistical edge."""
+    tel = credit_telemetry or {}
+    return {
+        "c059_credit20_pass": tel.get("c059_credit20_pass"),
+        "c059_rate20_pass": tel.get("c059_rate20_pass"),
+        "c059_macro_gate_pass": tel.get("c059_macro_gate_pass"),
+        "enforced": bool(enforce_c059_gate),
+        "gating_status": tel.get(
+            "gating_status",
+            "ROUND6_SEALED_RISK_CONTROL_TELEMETRY_UNPROVEN_EDGE",
+        ),
+    }
+
+
+def c059_macro_gate_blocks_long(
+    symbol: str,
+    proposed_action: str,
+    credit_telemetry: Optional[Dict[str, Any]],
+    *,
+    enforce_c059_gate: bool,
+) -> bool:
+    if not enforce_c059_gate or not credit_telemetry:
+        return False
+    action = (proposed_action or "").strip().upper()
+    if action not in ("BUY", "LONG"):
+        return False
+    sym = (symbol or "").upper()
+    if sym in C059_DEFENSIVE_DURATION_SYMBOLS:
+        return False
+    if credit_telemetry.get("c059_macro_gate_pass") is False:
+        return True
+    if credit_telemetry.get("c059_credit20_pass") is False:
+        return True
+    if credit_telemetry.get("c059_rate20_pass") is False:
+        return True
+    return False
+
+
 def resolve_proposed_trade_veto(
     features: Dict[str, Any],
     proposed_action: str,
@@ -1132,6 +1193,8 @@ def vet_proposed_trade(
     vix_override: Optional[pd.Series] = None,
     vix3m_override: Optional[pd.Series] = None,
     include_gemini_decision: bool = False,
+    credit_telemetry: Optional[Dict[str, Any]] = None,
+    enforce_c059_gate: bool = False,
 ) -> Dict[str, Any]:
     sym = (symbol or "SPY").upper()
     ohlcv = None
@@ -1171,13 +1234,29 @@ def vet_proposed_trade(
     veto = resolve_proposed_trade_veto(features, proposed_action)
     sizing = apply_triple_kill_sizing(kill_count)
 
+    c059_macro_gate = build_c059_macro_gate_summary(credit_telemetry, enforce_c059_gate)
+    if c059_macro_gate_blocks_long(
+        sym,
+        proposed_action,
+        credit_telemetry,
+        enforce_c059_gate=enforce_c059_gate,
+    ):
+        veto = {
+            "veto": True,
+            "veto_type": C059_MACRO_CASCADE_VETO_TYPE,
+            "veto_reason": C059_MACRO_CASCADE_VETO_TYPE,
+            "reason": C059_MACRO_CASCADE_VETO_REASON,
+            "overridable": False,
+        }
+        sizing = {**sizing, "no_trade": True, "recommended_size": 0.0, "reason": C059_MACRO_CASCADE_VETO_REASON}
+
     approved = sizing["no_trade"] is False and veto is None
     evidence_tier = "VALIDATED_LEAD_OOS_PENDING"
     reasons: List[str] = []
     if sizing["no_trade"]:
         reasons.append(sizing["reason"])
     if veto:
-        reasons.append(veto["reason"])
+        reasons.append(veto.get("reason") or veto.get("veto_reason", ""))
 
     sym_eval = evaluate_symbol_signals(sym, features)
     for sig in sym_eval.get("signals") or []:
@@ -1210,8 +1289,10 @@ def vet_proposed_trade(
         "features": features,
         "active_signals": sym_eval.get("signals"),
         "veto": veto,
+        "veto_reason": veto.get("veto_reason") if isinstance(veto, dict) else None,
         "sizing": sizing,
         "evidence_tier": evidence_tier,
         "gemini_conviction": gemini,
+        "c059_macro_gate": c059_macro_gate,
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
     }

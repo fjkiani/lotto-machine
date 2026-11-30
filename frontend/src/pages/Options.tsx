@@ -9,6 +9,7 @@ import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { optionsApi } from '../lib/api';
 import { useIntradaySnapshot } from '../hooks/useIntradaySnapshot';
+import { CompactRegimeStatusBanner } from '../components/signals/CompactRegimeStatusBanner';
 
 const SYMBOLS = ['SPY', 'QQQ', 'IWM', 'AAPL', 'NVDA', 'TSLA'] as const;
 
@@ -75,6 +76,7 @@ export function Options() {
 
   return (
     <main style={{ padding: '1.5rem', maxWidth: '1400px', margin: '0 auto' }}>
+      <CompactRegimeStatusBanner className="brief-regime-spine" />
       {!thesisValid && (
         <div style={{
           width: '100%', padding: '0.75rem 1.25rem', marginBottom: '1rem',
