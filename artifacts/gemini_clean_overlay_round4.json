@@ -1,0 +1,312 @@
+{
+  "schema": "gemini_clean_overlay_round4_v1",
+  "generated_at_utc": "2026-11-30T00:24:45.249368+00:00",
+  "dry_run": false,
+  "source_setups": "artifacts/round3_high_vix_clean_setups.json",
+  "leaked_prompts": 0,
+  "calibration_split": "entry_day < 2025-01-01",
+  "oos_split": "entry_day >= 2025-01-01",
+  "counts": {
+    "high_vix_1d_total": 235,
+    "A_mean_reversion_proxy_1d": 169,
+    "B_matched_long_control_1d": 66
+  },
+  "models": {
+    "tier1": "models/gemini-decision-1",
+    "tier2": "models/gemini-3.8-flash",
+    "tier3": "models/gemini-4-hydrogen"
+  },
+  "http": {
+    "max_workers": 16,
+    "timeout_sec": 15,
+    "max_retries": 1,
+    "decisions_endpoint": "generativelanguage.googleapis.com/v1beta/decisions"
+  },
+  "tier1_decision": {
+    "n_prompts": 235,
+    "calibration_threshold_confidence": 0.0,
+    "calibration_metrics": {
+      "n_trades": 55,
+      "n_distinct_days": 22,
+      "win_pct": 63.63636363636363,
+      "exp_pct": 0.3895610947146545,
+      "pf": 1.7422711915603184,
+      "stress_exp_pct": 0.33856109471465456,
+      "double_stress_exp_pct": 0.25656109471465455,
+      "day_jackknife_min_exp_pct": 0.2514429066036538,
+      "stress_day_jackknife_min_exp_pct": 0.20044290660365388,
+      "p_raw": 0.2256150091434128,
+      "p_hac": 0.135971667987565,
+      "day_block_ci_stress": [
+        -0.29650702681819424,
+        0.7603372451972514
+      ],
+      "yearly": [
+        {
+          "year": "2023",
+          "n": 31,
+          "gross_mean": 0.28075312450393547
+        },
+        {
+          "year": "2024",
+          "n": 24,
+          "gross_mean": 0.6011463895701666
+        }
+      ]
+    },
+    "oos": {
+      "passive_take_all_oos": {
+        "n_trades": 180,
+        "n_distinct_days": 52,
+        "win_pct": 61.66666666666667,
+        "exp_pct": 0.8113354991697113,
+        "pf": 2.4376435144188005,
+        "stress_exp_pct": 0.7603354991697111,
+        "double_stress_exp_pct": 0.6783354991697111,
+        "day_jackknife_min_exp_pct": 0.5665596972327932,
+        "stress_day_jackknife_min_exp_pct": 0.515559697232793,
+        "p_raw": 0.032912895532597054,
+        "p_hac": 0.02321404319627828,
+        "day_block_ci_stress": [
+          0.0698999488734008,
+          1.1910363766663623
+        ],
+        "yearly": [
+          {
+            "year": "2025",
+            "n": 91,
+            "gross_mean": 1.2761170645873736
+          },
+          {
+            "year": "2026",
+            "n": 89,
+            "gross_mean": 0.3988060334055843
+          }
+        ]
+      },
+      "gemini_filtered_oos": {
+        "n_trades": 16,
+        "n_distinct_days": 11,
+        "win_pct": 62.5,
+        "exp_pct": -0.075827508396625,
+        "pf": 0.8829316555563532,
+        "stress_exp_pct": -0.126827508396625,
+        "double_stress_exp_pct": -0.208827508396625,
+        "day_jackknife_min_exp_pct": -0.3168149828022857,
+        "stress_day_jackknife_min_exp_pct": -0.3678149828022857,
+        "p_raw": 0.45075696074061117,
+        "p_hac": 0.4341861406045198,
+        "day_block_ci_stress": [
+          -0.7896039834672425,
+          0.807863593763028
+        ],
+        "yearly": [
+          {
+            "year": "2025",
+            "n": 10,
+            "gross_mean": -0.20918551325180004
+          },
+          {
+            "year": "2026",
+            "n": 6,
+            "gross_mean": 0.22910249969533333
+          }
+        ]
+      },
+      "latency_ms": {
+        "p50_ms": 342,
+        "p95_ms": 573
+      },
+      "incremental_edge_oos": false,
+      "verdict": "OVERLAY_NO_INCREMENTAL_EDGE",
+      "stress_2x_note": "double_stress_exp_pct uses gross-0.164% in trade_metrics"
+    },
+    "http_errors": 0
+  },
+  "tier2_flash": {
+    "n_prompts": 235,
+    "calibration_threshold_confidence": 0.0,
+    "calibration_metrics": {
+      "n_trades": 1,
+      "n_distinct_days": 1,
+      "win_pct": 100.0,
+      "exp_pct": 2.551112565918,
+      "pf": "INF",
+      "stress_exp_pct": 2.500112565918,
+      "double_stress_exp_pct": 2.418112565918,
+      "day_jackknife_min_exp_pct": null,
+      "stress_day_jackknife_min_exp_pct": null,
+      "p_raw": 1.0,
+      "p_hac": 1.0,
+      "day_block_ci_stress": [
+        null,
+        null
+      ],
+      "yearly": [
+        {
+          "year": "2024",
+          "n": 1,
+          "gross_mean": 2.582112565918
+        }
+      ]
+    },
+    "oos": {
+      "passive_take_all_oos": {
+        "n_trades": 180,
+        "n_distinct_days": 52,
+        "win_pct": 61.66666666666667,
+        "exp_pct": 0.8113354991697113,
+        "pf": 2.4376435144188005,
+        "stress_exp_pct": 0.7603354991697111,
+        "double_stress_exp_pct": 0.6783354991697111,
+        "day_jackknife_min_exp_pct": 0.5665596972327932,
+        "stress_day_jackknife_min_exp_pct": 0.515559697232793,
+        "p_raw": 0.032912895532597054,
+        "p_hac": 0.02321404319627828,
+        "day_block_ci_stress": [
+          0.0698999488734008,
+          1.1910363766663623
+        ],
+        "yearly": [
+          {
+            "year": "2025",
+            "n": 91,
+            "gross_mean": 1.2761170645873736
+          },
+          {
+            "year": "2026",
+            "n": 89,
+            "gross_mean": 0.3988060334055843
+          }
+        ]
+      },
+      "gemini_filtered_oos": {
+        "n_trades": 2,
+        "n_distinct_days": 2,
+        "win_pct": 0.0,
+        "exp_pct": -0.746355137193,
+        "pf": 0.0,
+        "stress_exp_pct": -0.7973551371930001,
+        "double_stress_exp_pct": -0.879355137193,
+        "day_jackknife_min_exp_pct": -1.3287273792219998,
+        "stress_day_jackknife_min_exp_pct": -1.3797273792220002,
+        "p_raw": 0.7890860977364846,
+        "p_hac": 1.0,
+        "day_block_ci_stress": [
+          -0.7973551371930001,
+          -0.7973551371930001
+        ],
+        "yearly": [
+          {
+            "year": "2025",
+            "n": 1,
+            "gross_mean": -1.297727379222
+          },
+          {
+            "year": "2026",
+            "n": 1,
+            "gross_mean": -0.132982895164
+          }
+        ]
+      },
+      "latency_ms": {
+        "p50_ms": 3449,
+        "p95_ms": 4034
+      },
+      "incremental_edge_oos": false,
+      "verdict": "OVERLAY_NO_INCREMENTAL_EDGE",
+      "stress_2x_note": "double_stress_exp_pct uses gross-0.164% in trade_metrics"
+    },
+    "http_errors": 0
+  },
+  "tier3_hydrogen_B_only": {
+    "n_prompts": 66,
+    "calibration_threshold_confidence": 0.0,
+    "calibration_metrics": {
+      "n_trades": 5,
+      "n_distinct_days": 5,
+      "win_pct": 80.0,
+      "exp_pct": 0.6614088937900001,
+      "pf": 2.5899333874615653,
+      "stress_exp_pct": 0.6104088937900001,
+      "double_stress_exp_pct": 0.5284088937900001,
+      "day_jackknife_min_exp_pct": 0.3288769163885001,
+      "stress_day_jackknife_min_exp_pct": 0.27787691638850004,
+      "p_raw": 0.20432387206854172,
+      "p_hac": 0.03619961562690996,
+      "day_block_ci_stress": [
+        0.6104088937900001,
+        0.6104088937900001
+      ],
+      "yearly": [
+        {
+          "year": "2023",
+          "n": 3,
+          "gross_mean": 0.49078243290733337
+        },
+        {
+          "year": "2024",
+          "n": 2,
+          "gross_mean": 0.9948485851140001
+        }
+      ]
+    },
+    "oos": {
+      "passive_take_all_oos": {
+        "n_trades": 61,
+        "n_distinct_days": 26,
+        "win_pct": 60.65573770491803,
+        "exp_pct": 1.089569984176705,
+        "pf": 2.8796508915653187,
+        "stress_exp_pct": 1.0385699841767049,
+        "double_stress_exp_pct": 0.9565699841767048,
+        "day_jackknife_min_exp_pct": 0.7367977201510001,
+        "stress_day_jackknife_min_exp_pct": 0.685797720151,
+        "p_raw": 0.027546551588495387,
+        "p_hac": 0.017417465411917712,
+        "day_block_ci_stress": [
+          0.20595825127521847,
+          2.1341528422273983
+        ],
+        "yearly": [
+          {
+            "year": "2025",
+            "n": 28,
+            "gross_mean": 1.9796837450928213
+          },
+          {
+            "year": "2026",
+            "n": 33,
+            "gross_mean": 0.39162497491454545
+          }
+        ]
+      },
+      "gemini_filtered_oos": {
+        "n_trades": 0,
+        "n_distinct_days": 0,
+        "win_pct": null,
+        "exp_pct": null,
+        "pf": null,
+        "stress_exp_pct": null,
+        "double_stress_exp_pct": null,
+        "day_jackknife_min_exp_pct": null,
+        "stress_day_jackknife_min_exp_pct": null,
+        "p_raw": 1.0,
+        "p_hac": 1.0,
+        "day_block_ci_stress": [
+          null,
+          null
+        ]
+      },
+      "latency_ms": {
+        "p50_ms": 2630,
+        "p95_ms": 3359
+      },
+      "incremental_edge_oos": false,
+      "verdict": "OVERLAY_NO_INCREMENTAL_EDGE",
+      "stress_2x_note": "double_stress_exp_pct uses gross-0.164% in trade_metrics"
+    },
+    "http_errors": 0
+  },
+  "overall_verdict": "OVERLAY_NO_INCREMENTAL_EDGE"
+}
