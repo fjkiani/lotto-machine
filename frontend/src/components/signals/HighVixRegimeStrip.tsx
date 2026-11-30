@@ -153,6 +153,38 @@ interface RegimePortfolioPayload {
   gemini_overlay_audit?: GeminiOverlayAudit;
   round5_holdout_audit?: Round5HoldoutAudit;
   round6_walkforward_audit?: Round6WalkforwardAudit;
+  round7_out_of_universe_audit?: Round7OutOfUniverseAudit;
+  unified_verdict?: string;
+}
+
+interface Round7OutOfUniverseAudit {
+  overall_verdict?: string;
+  unified_verdict?: string;
+  out_of_universe_verdict?: string;
+  freeze_sha256?: string;
+  r7_h1_long_only_c059?: {
+    n_trades?: number;
+    n_entry_days?: number;
+    capital_mean_pct?: number;
+    p_primary?: number;
+    p_holm_m2_conservative?: number;
+    out_of_universe_verdict?: string;
+    bil_x1?: {
+      ending_equity?: number;
+      total_return_pct?: number;
+      sharpe?: number;
+      max_dd_pct?: number;
+      return_2022_pct?: number;
+    };
+  };
+  r7_h2_beta_hedged_cash_book?: {
+    status?: string;
+    stop_day?: string;
+    stop_symbol?: string;
+    shortfall_usd?: number;
+    out_of_universe_verdict?: string;
+  };
+  evidence_disclaimer?: string;
 }
 
 interface Round6WalkforwardAudit {
@@ -190,6 +222,9 @@ interface SpyHedgeTicket {
   recommended_long_size?: number;
   recommended_spy_short_size?: number;
   telemetry_status?: string;
+  execution_mode?: string;
+  round7_h2_cash_verdict?: string;
+  round7_h2_warning?: string;
 }
 
 interface RegimeCheckResult {
@@ -448,6 +483,83 @@ function Round6WalkForwardCallout({ audit }: { audit: Round6WalkforwardAudit | u
       {audit.freeze_sha256 && (
         <p className="text-[8px] font-mono text-text-muted/70 truncate" title={audit.freeze_sha256}>
           freeze {audit.freeze_sha256.slice(0, 8)}… · commit {audit.git_commit ?? '—'}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Round7OutOfUniverseCallout({ audit }: { audit: Round7OutOfUniverseAudit | undefined }) {
+  if (!audit?.r7_h1_long_only_c059) {
+    return (
+      <p className="text-[10px] text-text-muted font-mono border border-border-subtle rounded-lg p-3 mt-3">
+        Round-7 UNTOUCHED_12 out-of-universe audit unavailable.
+      </p>
+    );
+  }
+
+  const h1 = audit.r7_h1_long_only_c059;
+  const h2 = audit.r7_h2_beta_hedged_cash_book;
+  const bil = h1.bil_x1;
+  const capMean =
+    typeof h1.capital_mean_pct === 'number'
+      ? `${h1.capital_mean_pct >= 0 ? '+' : ''}${h1.capital_mean_pct.toFixed(3)}%`
+      : '—';
+  const unadjP = typeof h1.p_primary === 'number' ? h1.p_primary.toFixed(3) : '—';
+  const holmP =
+    typeof h1.p_holm_m2_conservative === 'number'
+      ? h1.p_holm_m2_conservative.toFixed(3)
+      : '—';
+  const shortfall =
+    typeof h2?.shortfall_usd === 'number' ? h2.shortfall_usd.toFixed(2) : '291.20';
+
+  return (
+    <div className="mt-3 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[10px] uppercase tracking-widest text-violet-200/90 font-bold">
+          Round-7 Out-of-Universe (UNTOUCHED_12) audit
+        </span>
+        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded border border-amber-500/50 text-amber-300 bg-amber-500/10">
+          UNPROVEN
+        </span>
+        <span className="text-[9px] font-mono text-rose-300/90">H2 KILLED (collateral)</span>
+      </div>
+      <div className="text-[10px] font-mono text-text-primary space-y-1.5 leading-relaxed">
+        <div>
+          <span className="text-text-muted uppercase text-[9px]">R7_H1 · Long-only C059</span>{' '}
+          {h1.n_trades ?? '—'} trades / {h1.n_entry_days ?? '—'} entry days · cohort {capMean} ·{' '}
+          {bil ? (
+            <>
+              BIL $100k → ${(bil.ending_equity ?? 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} (
+              +{(bil.total_return_pct ?? 0).toFixed(1)}%, Sharpe {(bil.sharpe ?? 0).toFixed(2)}, MaxDD{' '}
+              {formatPctPoints(bil.max_dd_pct ?? NaN)}, 2022 {formatPctPoints(bil.return_2022_pct ?? NaN)}
+              )
+            </>
+          ) : (
+            'BIL book n/a'
+          )}{' '}
+          · unadj p={unadjP} (&lt;0.05) · m=2 Holm p={holmP} (≥0.05) →{' '}
+          <strong className="text-amber-300">UNPROVEN</strong>
+        </div>
+        <div className="rounded border border-rose-500/35 bg-rose-500/10 px-2 py-1.5 text-rose-200">
+          <span className="text-[9px] uppercase tracking-wide text-rose-300/90">R7_H2 · SPY β60 cash book</span>
+          <strong> KILLED (COLLATERAL SHORTFALL)</strong>
+          {h2?.stop_day && (
+            <>
+              {' '}
+              — {h2.stop_day} {h2.stop_symbol ?? 'GDX'} ${shortfall} free-cash deficit under 100% short
+              collateral + 3×33% long slots
+            </>
+          )}
+          <div className="text-[9px] text-rose-100/90 mt-1">
+            MARGIN_ACCOUNT_ONLY — unlevered cash SPY hedge not executable; use R7_H1 long-only or Reg-T
+            reserve.
+          </div>
+        </div>
+      </div>
+      {audit.evidence_disclaimer && (
+        <p className="text-[9px] font-mono text-text-muted border-t border-border-subtle/60 pt-2">
+          {audit.evidence_disclaimer}
         </p>
       )}
     </div>
@@ -735,6 +847,7 @@ export function HighVixRegimeStrip() {
           <GeminiOverlayAuditCallout audit={portfolio?.gemini_overlay_audit} />
           <Round5HoldoutSection audit={portfolio?.round5_holdout_audit} />
           <Round6WalkForwardCallout audit={portfolio?.round6_walkforward_audit} />
+          <Round7OutOfUniverseCallout audit={portfolio?.round7_out_of_universe_audit} />
         </div>
 
         <MacroCascadeTelemetryPillStrip telemetry={edge?.credit_rate_telemetry} />
@@ -936,6 +1049,23 @@ export function HighVixRegimeStrip() {
               )}
               {checkResult.spy_hedge_ticket.telemetry_status && (
                 <div className="text-zinc-500 italic">{checkResult.spy_hedge_ticket.telemetry_status}</div>
+              )}
+              {checkResult.spy_hedge_ticket.round7_h2_cash_verdict && (
+                <div className="mt-1 rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-rose-200">
+                  <div className="font-bold uppercase text-[9px] tracking-wide">
+                    {checkResult.spy_hedge_ticket.round7_h2_cash_verdict}
+                  </div>
+                  {checkResult.spy_hedge_ticket.execution_mode && (
+                    <div className="text-[9px] text-rose-100/90 mt-0.5">
+                      {checkResult.spy_hedge_ticket.execution_mode.replace(/_/g, ' ')}
+                    </div>
+                  )}
+                  {checkResult.spy_hedge_ticket.round7_h2_warning && (
+                    <p className="text-[9px] text-rose-100/80 mt-1 leading-snug">
+                      {checkResult.spy_hedge_ticket.round7_h2_warning}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           )}

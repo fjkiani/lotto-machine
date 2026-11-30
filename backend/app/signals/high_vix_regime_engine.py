@@ -5,6 +5,7 @@ Round 3 cards: artifacts/round3_summary.json (VALIDATED_LEAD_OOS_PENDING).
 Round 4 frozen rules: artifacts/round4_summary.json — HISTORICAL_CONDITIONAL_UNPROVEN;
 never labeled PROVEN until independent prospective OOS confirms.
 Round 5 holdout: artifacts/round5_summary.json — 16-ETF crisis + unseen-asset strata (UNPROVEN).
+Round 7 out-of-universe: artifacts/round7_summary.json — UNTOUCHED_12 (Holm UNPROVEN; H2 collateral kill).
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ _ROUND3_SUMMARY = _REPO_ROOT / "artifacts" / "round3_summary.json"
 _ROUND4_SUMMARY = _REPO_ROOT / "artifacts" / "round4_summary.json"
 _ROUND5_SUMMARY = _REPO_ROOT / "artifacts" / "round5_summary.json"
 _ROUND6_SUMMARY = _REPO_ROOT / "artifacts" / "round6_summary.json"
+_ROUND7_SUMMARY = _REPO_ROOT / "artifacts" / "round7_summary.json"
 _GEMINI_OVERLAY_ROUND4 = _REPO_ROOT / "artifacts" / "gemini_clean_overlay_round4.json"
 
 GEMINI_GATING_POLICY = "ADVISORY_ONLY_NEVER_VETO_MECHANICAL_H1_H3"
@@ -49,6 +51,14 @@ ROUND7_UNTOUCHED_12_SYMBOLS = (
 ROUND7_ALL_28_SYMBOLS = ROUND5_ALL_16_SYMBOLS + ROUND7_UNTOUCHED_12_SYMBOLS
 ROUND7_SPY_HEDGE_SIZING_TELEMETRY = (
     "ROUND7_DIAGNOSTIC_SPY_BETA_HEDGE_SIZING_UNPROVEN"
+)
+ROUND7_OVERALL_VERDICT = "NO_PROVEN_EDGE"
+ROUND7_H2_CASH_VERDICT = "KILLED_COLLATERAL_SHORTFALL"
+ROUND7_H2_EXECUTION_MODE = "MARGIN_ACCOUNT_ONLY_NOT_UNLEVERED_CASH"
+ROUND7_H2_CASH_WARNING = (
+    "Round 7 killed unlevered 100%-cash SPY short hedging (2022-12-29 GDX $291.20 "
+    "collateral shortfall across 3 slots); execute R7_H1 long-only C059 in cash books "
+    "or require dedicated Reg-T/portfolio margin reserve."
 )
 C059_DEFENSIVE_DURATION_SYMBOLS = frozenset({"TLT", "IEF", "SHY", "BIL"})
 C059_MACRO_CASCADE_VETO_TYPE = "C059_MACRO_CASCADE_VETO"
@@ -77,6 +87,7 @@ _round3_cache: Optional[Dict[str, Any]] = None
 _round4_cache: Optional[Dict[str, Any]] = None
 _round5_cache: Optional[Dict[str, Any]] = None
 _round6_cache: Optional[Dict[str, Any]] = None
+_round7_cache: Optional[Dict[str, Any]] = None
 _gemini_overlay_cache: Optional[Dict[str, Any]] = None
 
 ROUND5_HOLDOUT_CONTEXTS = (
@@ -137,6 +148,27 @@ def _load_round6_summary() -> Dict[str, Any]:
     with _ROUND6_SUMMARY.open(encoding="utf-8") as fh:
         _round6_cache = json.load(fh)
     return _round6_cache
+
+
+def _load_round7_summary() -> Dict[str, Any]:
+    global _round7_cache
+    if _round7_cache is not None:
+        return _round7_cache
+    if not _ROUND7_SUMMARY.is_file():
+        logger.warning("round7_summary.json missing at %s", _ROUND7_SUMMARY)
+        _round7_cache = {}
+        return _round7_cache
+    with _ROUND7_SUMMARY.open(encoding="utf-8") as fh:
+        _round7_cache = json.load(fh)
+    return _round7_cache
+
+
+def _round7_spy_hedge_financing_guard() -> Dict[str, str]:
+    return {
+        "execution_mode": ROUND7_H2_EXECUTION_MODE,
+        "round7_h2_cash_verdict": ROUND7_H2_CASH_VERDICT,
+        "round7_h2_warning": ROUND7_H2_CASH_WARNING,
+    }
 
 
 def _load_round5_summary() -> Dict[str, Any]:
@@ -547,20 +579,94 @@ def build_round6_walkforward_audit() -> Dict[str, Any]:
     }
 
 
+def build_round7_out_of_universe_audit() -> Dict[str, Any]:
+    """Round-7 UNTOUCHED_12 out-of-universe audit — honest Holm gate, H2 collateral kill."""
+    data = _load_round7_summary()
+    if not data:
+        return {
+            "error": "round7_summary.json unavailable",
+            "overall_verdict": ROUND7_OVERALL_VERDICT,
+            "round7_source": str(_ROUND7_SUMMARY.relative_to(_REPO_ROOT)),
+        }
+
+    h1 = data.get("primary_h1") or {}
+    h2 = data.get("primary_h2") or {}
+    books = data.get("books") or {}
+    bil_x1 = (books.get("UNTOUCHED_RECENT_C059") or {}).get("BIL_X1") or {}
+
+    return {
+        "schema": data.get("schema", "round7_summary/v1"),
+        "biomni_session_id": data.get("biomni_session_id"),
+        "freeze_sha256": data.get("freeze_sha256"),
+        "original_book_sha256": data.get("original_book_sha256"),
+        "feature_rows": data.get("feature_rows"),
+        "spy_sessions": data.get("spy_sessions"),
+        "confirmatory_universe": list(data.get("confirmatory_universe") or ROUND7_UNTOUCHED_12_SYMBOLS),
+        "long_only_books_completed": data.get("long_only_books_completed"),
+        "hedged_books_collateral_stopped": data.get("hedged_books_collateral_stopped"),
+        "overall_verdict": ROUND7_OVERALL_VERDICT,
+        "unified_verdict": ROUND7_OVERALL_VERDICT,
+        "out_of_universe_verdict": h1.get("out_of_universe_verdict", "UNPROVEN"),
+        "r7_h1_long_only_c059": {
+            "hypothesis": h1.get("hypothesis"),
+            "n_trades": h1.get("n_trades"),
+            "n_entry_days": h1.get("n_entry_days"),
+            "capital_mean_pct": h1.get("capital_mean_pct"),
+            "capital_jk_min_pct": h1.get("capital_jk_min_pct"),
+            "double_stress_capital_mean_pct": h1.get("double_stress_capital_mean_pct"),
+            "p_primary": h1.get("p_primary"),
+            "p_wild": h1.get("p_wild"),
+            "p_holm_m2_conservative": h1.get("p_holm_m2_conservative"),
+            "passes_unadjusted_005": h1.get("passes_unadjusted_005"),
+            "out_of_universe_verdict": h1.get("out_of_universe_verdict"),
+            "bil_x1": {
+                "ending_equity": bil_x1.get("ending_equity"),
+                "total_return_pct": bil_x1.get("total_return_pct"),
+                "sharpe": bil_x1.get("sharpe"),
+                "max_dd_pct": bil_x1.get("max_dd_pct"),
+                "return_2022_pct": bil_x1.get("return_2022_pct"),
+                "episodes": bil_x1.get("episodes"),
+            },
+        },
+        "r7_h2_beta_hedged_cash_book": {
+            "hypothesis": h2.get("hypothesis"),
+            "status": h2.get("status"),
+            "stop_day": h2.get("stop_day"),
+            "stop_symbol": h2.get("stop_symbol"),
+            "shortfall_usd": h2.get("shortfall_usd"),
+            "free_cash_usd": h2.get("free_cash_usd"),
+            "required_topup_usd": h2.get("required_topup_usd"),
+            "out_of_universe_verdict": h2.get("out_of_universe_verdict"),
+            "blocker_receipt": h2.get("blocker_receipt"),
+        },
+        "evidence_disclaimer": (
+            "R7_H1 UNTOUCHED_12 long-only C059: unadjusted p_primary < 0.05 but m=2 Holm "
+            "p_holm_m2_conservative >= 0.05 — out_of_universe_verdict UNPROVEN (never PROVEN). "
+            "R7_H2 unlevered cash SPY beta hedge KILLED_COLLATERAL_SHORTFALL on 2022-12-29 GDX."
+        ),
+        "round7_source": str(_ROUND7_SUMMARY.relative_to(_REPO_ROOT)),
+    }
+
+
 def load_regime_portfolio_payload() -> Dict[str, Any]:
     """Structured Round-4 portfolio benchmark payload for GET /oracle/regime-portfolio."""
     data = _load_round4_summary()
     gemini_overlay_audit = build_gemini_overlay_audit()
     round5_holdout_audit = build_round5_holdout_audit()
     round6_walkforward_audit = build_round6_walkforward_audit()
+    round7_out_of_universe_audit = build_round7_out_of_universe_audit()
     if not data:
         return {
             "error": "round4_summary.json unavailable",
             "primary_scores": [],
             "portfolio_scores": [],
+            "unified_verdict": round7_out_of_universe_audit.get(
+                "unified_verdict", ROUND7_OVERALL_VERDICT
+            ),
             "gemini_overlay_audit": gemini_overlay_audit,
             "round5_holdout_audit": round5_holdout_audit,
             "round6_walkforward_audit": round6_walkforward_audit,
+            "round7_out_of_universe_audit": round7_out_of_universe_audit,
         }
 
     attestation = (data.get("artifacts") or {}).get("freeze_attestation.json") or {}
@@ -588,9 +694,13 @@ def load_regime_portfolio_payload() -> Dict[str, Any]:
             "Round-4 hypotheses are UNPROVEN at m=3 Holm; portfolio metrics are "
             "historical conditional replay — not live P&L or PROVEN edge."
         ),
+        "unified_verdict": round7_out_of_universe_audit.get(
+            "unified_verdict", ROUND7_OVERALL_VERDICT
+        ),
         "gemini_overlay_audit": gemini_overlay_audit,
         "round5_holdout_audit": round5_holdout_audit,
         "round6_walkforward_audit": round6_walkforward_audit,
+        "round7_out_of_universe_audit": round7_out_of_universe_audit,
     }
 
 
@@ -1248,6 +1358,7 @@ def _build_spy_hedge_ticket(
         "eligible": False,
         "spy_beta_60d": round(spy_beta_60d, 4) if spy_beta_60d is not None else None,
         "telemetry_status": ROUND7_SPY_HEDGE_SIZING_TELEMETRY,
+        **_round7_spy_hedge_financing_guard(),
     }
     if (
         action in ("BUY", "LONG")
@@ -1267,6 +1378,7 @@ def _build_spy_hedge_ticket(
                 float(sizing["recommended_size"]) * float(spy_beta_60d), 4
             ),
             "telemetry_status": ROUND7_SPY_HEDGE_SIZING_TELEMETRY,
+            **_round7_spy_hedge_financing_guard(),
         }
     return ineligible
 
