@@ -391,6 +391,62 @@ export const intradayApi = {
 };
 
 /** High-VIX regime edge + trade veto (Round 3 mechanical engine). */
+/** Round-7 UNTOUCHED_12 out-of-universe audit block on regime-portfolio. */
+export interface Round7OutOfUniverseAudit {
+  schema?: string;
+  overall_verdict?: string;
+  unified_verdict?: string;
+  out_of_universe_verdict?: string;
+  freeze_sha256?: string;
+  original_book_sha256?: string;
+  biomni_session_id?: string;
+  feature_rows?: number;
+  spy_sessions?: number;
+  r7_h1_long_only_c059?: {
+    n_trades?: number;
+    n_entry_days?: number;
+    capital_mean_pct?: number;
+    p_primary?: number;
+    p_holm_m2_conservative?: number;
+    out_of_universe_verdict?: string;
+    bil_x1?: {
+      ending_equity?: number;
+      total_return_pct?: number;
+      sharpe?: number;
+      max_dd_pct?: number;
+      return_2022_pct?: number;
+    };
+  };
+  r7_h2_beta_hedged_cash_book?: {
+    status?: string;
+    stop_day?: string;
+    stop_symbol?: string;
+    shortfall_usd?: number;
+    out_of_universe_verdict?: string;
+  };
+  evidence_disclaimer?: string;
+}
+
+/** SPY β60 hedge ticket — includes Round-7 unlevered-cash collateral kill guard. */
+export interface SpyHedgeTicketRound7 {
+  eligible?: boolean;
+  spy_beta_60d?: number | null;
+  execution_mode?: string;
+  round7_h2_cash_verdict?: string;
+  round7_h2_warning?: string;
+  hedge_notional_per_1k_long?: number;
+  recommended_spy_short_size?: number;
+  recommended_long_size?: number;
+  telemetry_status?: string;
+}
+
+export interface RegimePortfolioWithRound7 {
+  unified_verdict?: string;
+  round5_holdout_audit?: Record<string, unknown>;
+  round6_walkforward_audit?: Record<string, unknown>;
+  round7_out_of_universe_audit?: Round7OutOfUniverseAudit;
+}
+
 export const oracleApi = {
   getRegimeEdge: (opts?: {
     symbols?: string;

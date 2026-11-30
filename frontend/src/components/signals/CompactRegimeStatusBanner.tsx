@@ -59,8 +59,14 @@ interface GeminiOverlayAudit {
   gating_policy?: string;
 }
 
+interface Round7OutOfUniverseAudit {
+  r7_h1_long_only_c059?: { p_primary?: number; p_holm_m2_conservative?: number };
+}
+
 interface RegimePortfolioPayload {
   round5_holdout_audit?: Round5HoldoutAudit;
+  round7_out_of_universe_audit?: Round7OutOfUniverseAudit;
+  unified_verdict?: string;
   gemini_overlay_audit?: GeminiOverlayAudit;
 }
 
@@ -171,6 +177,10 @@ export function CompactRegimeStatusBanner({ className = '' }: { className?: stri
   const crisisMaxDd =
     r5?.key_unified_books?.ALL_CRISIS?.unified_bil_1x?.max_dd_pct ?? -27.9542;
 
+  const r7h1 = portfolio?.round7_out_of_universe_audit?.r7_h1_long_only_c059;
+  const r7Unadj = r7h1?.p_primary ?? 0.042;
+  const r7Holm = r7h1?.p_holm_m2_conservative ?? 0.084;
+
   const gemini = portfolio?.gemini_overlay_audit;
   const geminiCalls = gemini?.n_total_live_calls ?? 536;
 
@@ -232,10 +242,16 @@ export function CompactRegimeStatusBanner({ className = '' }: { className?: stri
       <div className="flex flex-wrap items-center gap-2 mt-2">
         <span
           className="text-[9px] font-mono px-2 py-0.5 rounded border border-amber-500/40 text-amber-200 bg-amber-500/10"
-          title="Round-5 16-ETF holdout — all strata UNPROVEN"
+          title="Rounds 3–7 empirical gates — no Holm-proven live edge"
         >
-          UNPROVEN · m=2 Holm p {holmLo.toFixed(3)}–{holmHi.toFixed(3)} · Unseen-8 BIL Sharpe{' '}
-          {unseenSharpe.toFixed(2)} · Crisis MaxDD {formatPctPoints(crisisMaxDd)}
+          R3–R7: UNPROVEN (R7 UNTOUCHED12 unadj p={r7Unadj.toFixed(3)}, Holm p={r7Holm.toFixed(3)})
+        </span>
+        <span
+          className="text-[9px] font-mono px-2 py-0.5 rounded border border-zinc-500/35 text-zinc-300 bg-zinc-500/10 hidden lg:inline"
+          title="Round-5 holdout telemetry"
+        >
+          R5 m=2 Holm {holmLo.toFixed(3)}–{holmHi.toFixed(3)} · Sharpe {unseenSharpe.toFixed(2)} · Crisis{' '}
+          {formatPctPoints(crisisMaxDd)}
         </span>
         <span
           className="text-[9px] font-mono px-2 py-0.5 rounded border border-violet-500/40 text-violet-200 bg-violet-500/10"
