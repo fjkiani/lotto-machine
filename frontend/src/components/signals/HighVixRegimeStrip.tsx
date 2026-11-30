@@ -48,6 +48,7 @@ interface PerSymbolRow {
 interface RegimeEdgePayload {
   evaluated_at_utc?: string;
   per_symbol?: PerSymbolRow[];
+  universe?: 'core8' | 'all16' | 'custom' | string;
   round3_verdict?: string;
   round4_headline?: string;
   prior_claim_correction?: string;
@@ -90,6 +91,28 @@ interface GeminiOverlayAudit {
   tiers?: GeminiOverlayTierRow[];
 }
 
+interface Round5BookMetrics {
+  cagr_pct?: number;
+  sharpe?: number;
+  max_dd_pct?: number;
+  worst_month?: string;
+  worst_month_pct?: number;
+  year_2008_pct?: number;
+  year_2022_pct?: number;
+}
+
+interface Round5HoldoutAudit {
+  overall_verdict?: string;
+  lock_sha256?: string;
+  source_commit?: string;
+  primary_scores?: Array<{ context?: string; hypothesis?: string; verdict?: string; p_holm?: number }>;
+  key_unified_books?: Record<
+    string,
+    { unified_bil_1x?: Round5BookMetrics; unified_bil_2x?: Round5BookMetrics }
+  >;
+  crisis_tail_warning?: string;
+}
+
 interface RegimePortfolioPayload {
   portfolio_scores?: PortfolioScoreRow[];
   primary_scores?: PrimaryScoreRow[];
@@ -97,6 +120,7 @@ interface RegimePortfolioPayload {
   evidence_disclaimer?: string;
   freeze_sha256?: string;
   gemini_overlay_audit?: GeminiOverlayAudit;
+  round5_holdout_audit?: Round5HoldoutAudit;
 }
 
 interface RegimeCheckResult {
@@ -263,6 +287,83 @@ function Round4PortfolioTable({ data }: { data: RegimePortfolioPayload | null })
   );
 }
 
+function Round5HoldoutSection({ audit }: { audit: Round5HoldoutAudit | undefined }) {
+  if (!audit?.overall_verdict) {
+    return (
+      <p className="text-[10px] text-text-muted font-mono border border-border-subtle rounded-lg p-3 mt-3">
+        Round-5 holdout audit unavailable.
+      </p>
+    );
+  }
+
+  const newRecent = audit.key_unified_books?.NEW_RECENT?.unified_bil_1x;
+  const allCrisis = audit.key_unified_books?.ALL_CRISIS?.unified_bil_1x;
+  const allFull = audit.key_unified_books?.ALL_FULL?.unified_bil_1x;
+  const holmVals = (audit.primary_scores ?? [])
+    .map((p) => p.p_holm)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const holmLo = holmVals.length ? Math.min(...holmVals) : 0.181;
+  const holmHi = holmVals.length ? Math.max(...holmVals) : 0.27;
+
+  return (
+    <div className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[10px] uppercase tracking-widest text-amber-200/90 font-bold">
+          Round-5 · 16-ETF crisis &amp; unseen-asset holdout (2008–2026)
+        </span>
+        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded border border-amber-500/50 text-amber-300 bg-amber-500/10">
+          UNPROVEN
+        </span>
+        <span className="text-[9px] font-mono text-text-muted">
+          m=2 Holm p {holmLo.toFixed(3)}–{holmHi.toFixed(3)}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-mono">
+        {newRecent && (
+          <div className="rounded border border-border-subtle bg-bg-primary/30 p-2">
+            <div className="text-text-muted uppercase tracking-wide text-[9px]">Unseen-8 · NEW_RECENT · BIL 1×</div>
+            <div className="text-text-primary mt-1">
+              CAGR {formatPctPoints(newRecent.cagr_pct ?? NaN)} · Sharpe{' '}
+              {newRecent.sharpe != null ? newRecent.sharpe.toFixed(2) : '—'} · MaxDD{' '}
+              {formatPctPoints(newRecent.max_dd_pct ?? NaN)}
+            </div>
+          </div>
+        )}
+        {allCrisis && (
+          <div className="rounded border border-border-subtle bg-bg-primary/30 p-2">
+            <div className="text-text-muted uppercase tracking-wide text-[9px]">ALL_CRISIS 2008–2016 · BIL 1×</div>
+            <div className="text-text-primary mt-1">
+              CAGR {formatPctPoints(allCrisis.cagr_pct ?? NaN)} · MaxDD{' '}
+              {formatPctPoints(allCrisis.max_dd_pct ?? NaN)}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded border border-amber-600/40 bg-amber-950/20 p-2 text-[10px] font-mono text-amber-200/90 leading-relaxed">
+        <div className="font-bold uppercase tracking-wide text-[9px] mb-1">Tail-risk callout</div>
+        Crisis clusters: {allCrisis?.worst_month ?? '2008-10'} (
+        {formatPctPoints(allCrisis?.worst_month_pct ?? NaN)} month){' '}
+        and {allFull?.worst_month ?? '2022-06'} (
+        {formatPctPoints(allFull?.worst_month_pct ?? NaN)} month). Full-history MaxDD{' '}
+        {formatPctPoints(allFull?.max_dd_pct ?? -31.91)} on ALL_FULL unified BIL 1× — not PROVEN edge.
+      </div>
+
+      {audit.crisis_tail_warning && (
+        <p className="text-[9px] font-mono text-text-muted leading-relaxed border-t border-border-subtle/60 pt-2">
+          {audit.crisis_tail_warning}
+        </p>
+      )}
+      {audit.lock_sha256 && (
+        <p className="text-[8px] font-mono text-text-muted/70 truncate" title={audit.lock_sha256}>
+          lock {audit.lock_sha256.slice(0, 8)}… · commit {(audit.source_commit ?? '').slice(0, 7)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function GeminiOverlayAuditCallout({ audit }: { audit: GeminiOverlayAudit | undefined }) {
   if (!audit?.overall_verdict) {
     return null;
@@ -316,11 +417,14 @@ function GeminiOverlayAuditCallout({ audit }: { audit: GeminiOverlayAudit | unde
   );
 }
 
+type UniverseMode = 'core8' | 'all16';
+
 export function HighVixRegimeStrip() {
   const [edge, setEdge] = useState<RegimeEdgePayload | null>(null);
   const [portfolio, setPortfolio] = useState<RegimePortfolioPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
+  const [universeMode, setUniverseMode] = useState<UniverseMode>('core8');
 
   const [checkSymbol, setCheckSymbol] = useState('SPY');
   const [checkAction, setCheckAction] = useState<'LONG' | 'SHORT'>('LONG');
@@ -329,11 +433,11 @@ export function HighVixRegimeStrip() {
   const [checkResult, setCheckResult] = useState<RegimeCheckResult | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
 
-  const loadEdge = useCallback(async () => {
+  const loadEdge = useCallback(async (mode: UniverseMode = universeMode) => {
     try {
       setLoading(true);
       const [edgeData, portData] = await Promise.all([
-        oracleApi.getRegimeEdge() as Promise<RegimeEdgePayload>,
+        oracleApi.getRegimeEdge({ universe: mode }) as Promise<RegimeEdgePayload>,
         oracleApi.getRegimePortfolio() as Promise<RegimePortfolioPayload>,
       ]);
       setEdge(edgeData);
@@ -346,13 +450,13 @@ export function HighVixRegimeStrip() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [universeMode]);
 
   useEffect(() => {
-    loadEdge();
-    const id = setInterval(loadEdge, 5 * 60 * 1000);
+    void loadEdge(universeMode);
+    const id = setInterval(() => void loadEdge(universeMode), 5 * 60 * 1000);
     return () => clearInterval(id);
-  }, [loadEdge]);
+  }, [loadEdge, universeMode]);
 
   const runRegimeCheck = async () => {
     setCheckLoading(true);
@@ -396,6 +500,22 @@ export function HighVixRegimeStrip() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
+          <div className="flex rounded border border-border-subtle overflow-hidden text-[10px] font-mono">
+            <button
+              type="button"
+              className={`px-2 py-1 ${universeMode === 'core8' ? 'bg-cyan-500/20 text-cyan-300' : 'text-text-muted'}`}
+              onClick={() => setUniverseMode('core8')}
+            >
+              8 Core ETFs
+            </button>
+            <button
+              type="button"
+              className={`px-2 py-1 border-l border-border-subtle ${universeMode === 'all16' ? 'bg-cyan-500/20 text-cyan-300' : 'text-text-muted'}`}
+              onClick={() => setUniverseMode('all16')}
+            >
+              All 16 ETFs
+            </button>
+          </div>
           {edge?.per_symbol?.[0]?.features &&
             backwardationPill(
               edge.per_symbol[0].features.vix_term_ratio,
@@ -430,6 +550,7 @@ export function HighVixRegimeStrip() {
           </div>
           <Round4PortfolioTable data={portfolio} />
           <GeminiOverlayAuditCallout audit={portfolio?.gemini_overlay_audit} />
+          <Round5HoldoutSection audit={portfolio?.round5_holdout_audit} />
         </div>
 
         {edge?.per_symbol && edge.per_symbol.length > 0 && (

@@ -4,6 +4,7 @@ High-VIX regime edge engine — deterministic, point-in-time evaluator.
 Round 3 cards: artifacts/round3_summary.json (VALIDATED_LEAD_OOS_PENDING).
 Round 4 frozen rules: artifacts/round4_summary.json — HISTORICAL_CONDITIONAL_UNPROVEN;
 never labeled PROVEN until independent prospective OOS confirms.
+Round 5 holdout: artifacts/round5_summary.json — 16-ETF crisis + unseen-asset strata (UNPROVEN).
 """
 from __future__ import annotations
 
@@ -22,11 +23,14 @@ logger = logging.getLogger(__name__)
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _ROUND3_SUMMARY = _REPO_ROOT / "artifacts" / "round3_summary.json"
 _ROUND4_SUMMARY = _REPO_ROOT / "artifacts" / "round4_summary.json"
+_ROUND5_SUMMARY = _REPO_ROOT / "artifacts" / "round5_summary.json"
 _GEMINI_OVERLAY_ROUND4 = _REPO_ROOT / "artifacts" / "gemini_clean_overlay_round4.json"
 
 GEMINI_GATING_POLICY = "ADVISORY_ONLY_NEVER_VETO_MECHANICAL_H1_H3"
 
 DEFAULT_SYMBOLS = ("SPY", "QQQ", "IWM", "DIA", "SMH", "XLF", "XLE", "TLT")
+ROUND5_UNSEEN_SYMBOLS = ("XLK", "XLV", "XLI", "XLY", "XLP", "XLU", "EEM", "GLD")
+ROUND5_ALL_16_SYMBOLS = DEFAULT_SYMBOLS + ROUND5_UNSEEN_SYMBOLS
 VIX_SYMBOL = "^VIX"
 VIX3M_SYMBOL = "^VIX3M"
 
@@ -47,7 +51,17 @@ DEFAULT_BASE_SIZE = 0.5
 
 _round3_cache: Optional[Dict[str, Any]] = None
 _round4_cache: Optional[Dict[str, Any]] = None
+_round5_cache: Optional[Dict[str, Any]] = None
 _gemini_overlay_cache: Optional[Dict[str, Any]] = None
+
+ROUND5_HOLDOUT_CONTEXTS = (
+    "OLD_CRISIS",
+    "NEW_CRISIS",
+    "NEW_RECENT",
+    "ALL_CRISIS",
+    "ALL_FULL",
+)
+ROUND5_OVERALL_VERDICT = "UNPROVEN_ACROSS_ALL_6_STRATA"
 
 
 def coerce_round3_feature_returns(features: Dict[str, Any]) -> Dict[str, Any]:
@@ -77,6 +91,19 @@ def _load_round3_summary() -> Dict[str, Any]:
     with _ROUND3_SUMMARY.open(encoding="utf-8") as fh:
         _round3_cache = json.load(fh)
     return _round3_cache
+
+
+def _load_round5_summary() -> Dict[str, Any]:
+    global _round5_cache
+    if _round5_cache is not None:
+        return _round5_cache
+    if not _ROUND5_SUMMARY.is_file():
+        logger.warning("round5_summary.json missing at %s", _ROUND5_SUMMARY)
+        _round5_cache = {}
+        return _round5_cache
+    with _ROUND5_SUMMARY.open(encoding="utf-8") as fh:
+        _round5_cache = json.load(fh)
+    return _round5_cache
 
 
 def _load_round4_summary() -> Dict[str, Any]:
@@ -178,16 +205,201 @@ def build_gemini_overlay_audit() -> Dict[str, Any]:
     }
 
 
+def resolve_regime_edge_symbols(
+    symbols: Optional[List[str]] = None,
+    universe: Optional[str] = None,
+) -> Tuple[List[str], str]:
+    """Resolve symbol list for regime-edge; default is 8 core ETFs."""
+    uni = (universe or "").strip().lower()
+    if uni in ("all16", "all_16", "16"):
+        return list(ROUND5_ALL_16_SYMBOLS), "all16"
+    if symbols:
+        return [s.strip().upper() for s in symbols if s.strip()], "custom"
+    return list(DEFAULT_SYMBOLS), "core8"
+
+
+def _round5_portfolio_row(
+    scores: List[Dict[str, Any]],
+    context: str,
+    mode: str,
+    *,
+    cash_mode: Optional[str] = None,
+    cost_multiple: int = 1,
+) -> Optional[Dict[str, Any]]:
+    for row in scores:
+        if row.get("context") != context or row.get("mode") != mode:
+            continue
+        if cost_multiple is not None and row.get("cost_multiple") != cost_multiple:
+            continue
+        if cash_mode is not None and row.get("cash_mode") != cash_mode:
+            continue
+        return row
+    return None
+
+
+def _round5_book_metrics(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not row:
+        return None
+    return {
+        "cagr_pct": row.get("cagr_pct"),
+        "sharpe": row.get("sharpe"),
+        "sortino": row.get("sortino"),
+        "max_dd_pct": row.get("max_dd_pct"),
+        "worst_day_pct": row.get("worst_day_pct"),
+        "worst_month_pct": row.get("worst_month_pct"),
+        "worst_month": row.get("worst_month"),
+        "year_2008_pct": (row.get("yearly_returns_pct") or {}).get("2008"),
+        "year_2022_pct": (row.get("yearly_returns_pct") or {}).get("2022"),
+    }
+
+
+def _round5_primary_scores_slim(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    keys = (
+        "context",
+        "hypothesis",
+        "n_trades",
+        "n_distinct_days",
+        "exp_pct",
+        "double_stress_exp_pct",
+        "stress_day_jk_min_pct",
+        "p_hac",
+        "p_wild",
+        "p_holm",
+        "verdict",
+    )
+    slim: List[Dict[str, Any]] = []
+    for row in data.get("primary_scores") or []:
+        slim.append({k: row.get(k) for k in keys})
+    return slim
+
+
+def _round5_crisis_tail_warning(data: Dict[str, Any], books: Dict[str, Any]) -> str:
+    all_crisis = (books.get("ALL_CRISIS") or {}).get("unified_bil_1x") or {}
+    all_full = (books.get("ALL_FULL") or {}).get("unified_bil_1x") or {}
+    yr2008 = all_crisis.get("year_2008_pct")
+    spy_full = _round5_portfolio_row(
+        data.get("portfolio_scores") or [],
+        "ALL_FULL",
+        "SPY_buy_hold",
+        cost_multiple=1,
+    )
+    spy2008 = (spy_full or {}).get("yearly_returns_pct", {}).get("2008")
+    new_recent = (books.get("NEW_RECENT") or {}).get("unified_bil_1x") or {}
+    primary = data.get("primary_scores") or []
+    holm_vals = [float(p["p_holm"]) for p in primary if p.get("p_holm") is not None]
+    holm_lo = min(holm_vals) if holm_vals else None
+    holm_hi = max(holm_vals) if holm_vals else None
+
+    parts = [
+        "Round-5 frozen H1/H3 rules remain UNPROVEN across all six holdout strata "
+        f"({ROUND5_OVERALL_VERDICT})."
+    ]
+    if yr2008 is not None and spy2008 is not None:
+        parts.append(
+            f"While ALL_CRISIS unified BIL 1× returned {yr2008:+.2f}% in 2008 calendar year "
+            f"(vs SPY buy-hold {spy2008:+.2f}%),"
+        )
+    if new_recent.get("cagr_pct") is not None:
+        parts.append(
+            f"unseen-8 NEW_RECENT (2023–2026) unified BIL 1× shows "
+            f"{new_recent['cagr_pct']:+.2f}% CAGR (Sharpe {new_recent.get('sharpe', 0):.3f}, "
+            f"MaxDD {new_recent.get('max_dd_pct', 0):.2f}%) — descriptive only, not PROVEN edge."
+        )
+    if all_crisis.get("worst_month_pct") is not None:
+        parts.append(
+            f"Crisis tails remain severe: ALL_CRISIS unified BIL 1× worst month "
+            f"{all_crisis.get('worst_month')} at {all_crisis['worst_month_pct']:.2f}%, "
+            f"MaxDD {all_crisis.get('max_dd_pct', 0):.2f}%."
+        )
+    if all_full.get("year_2022_pct") is not None:
+        parts.append(
+            f"ALL_FULL unified BIL 1× lost {all_full['year_2022_pct']:.2f}% in 2022 "
+            f"(worst month {all_full.get('worst_month')} "
+            f"{all_full.get('worst_month_pct', 0):.2f}%), full-history MaxDD "
+            f"{all_full.get('max_dd_pct', 0):.2f}%."
+        )
+    if holm_lo is not None and holm_hi is not None:
+        parts.append(
+            f"Per-stratum m=2 Holm p ranges {holm_lo:.4f}–{holm_hi:.4f} — all UNPROVEN."
+        )
+    return " ".join(parts)
+
+
+def build_round5_holdout_audit() -> Dict[str, Any]:
+    """Round-5 16-ETF crisis & unseen-asset holdout receipt for regime-portfolio."""
+    data = _load_round5_summary()
+    if not data:
+        return {
+            "error": "round5_summary.json unavailable",
+            "round5_source": str(_ROUND5_SUMMARY.relative_to(_REPO_ROOT)),
+        }
+
+    artifacts = data.get("artifacts") or {}
+    indep = artifacts.get("independent_audit.json") or {}
+    lock_sha = indep.get("lock_sha256")
+    git = data.get("git") or {}
+    source_commit = git.get("commit") or data.get("source_base_commit")
+
+    portfolio_scores = data.get("portfolio_scores") or []
+    key_unified_books: Dict[str, Any] = {}
+    for ctx in ROUND5_HOLDOUT_CONTEXTS:
+        block: Dict[str, Any] = {
+            "unified_bil_1x": _round5_book_metrics(
+                _round5_portfolio_row(
+                    portfolio_scores, ctx, "UNIFIED", cash_mode="BIL", cost_multiple=1
+                )
+            ),
+            "unified_bil_2x": _round5_book_metrics(
+                _round5_portfolio_row(
+                    portfolio_scores, ctx, "UNIFIED", cash_mode="BIL", cost_multiple=2
+                )
+            ),
+        }
+        spy_bh = _round5_portfolio_row(portfolio_scores, ctx, "SPY_buy_hold", cost_multiple=1)
+        spy_6040 = _round5_portfolio_row(
+            portfolio_scores, ctx, "SPY_TLT_60_40", cost_multiple=1
+        )
+        if spy_bh:
+            block["SPY_buy_hold"] = _round5_book_metrics(spy_bh)
+        if spy_6040:
+            block["SPY_TLT_60_40"] = _round5_book_metrics(spy_6040)
+        key_unified_books[ctx] = block
+
+    primary = data.get("primary_scores") or []
+    overall = ROUND5_OVERALL_VERDICT
+    if not (
+        len(primary) == 6 and all(p.get("verdict") == "UNPROVEN" for p in primary)
+    ):
+        overall = data.get("headline") or ROUND5_OVERALL_VERDICT
+
+    audit = {
+        "schema": data.get("schema", "round5_complete/v1"),
+        "lock_sha256": lock_sha,
+        "source_commit": source_commit,
+        "overall_verdict": overall,
+        "primary_scores": _round5_primary_scores_slim(data),
+        "key_unified_books": key_unified_books,
+        "crisis_tail_warning": _round5_crisis_tail_warning(data, key_unified_books),
+        "round5_source": str(_ROUND5_SUMMARY.relative_to(_REPO_ROOT)),
+        "unseen_symbols": list(ROUND5_UNSEEN_SYMBOLS),
+        "all_16_symbols": list(ROUND5_ALL_16_SYMBOLS),
+        "evidence_tests": (artifacts.get("clean_replay.json") or {}).get("test_results"),
+    }
+    return audit
+
+
 def load_regime_portfolio_payload() -> Dict[str, Any]:
     """Structured Round-4 portfolio benchmark payload for GET /oracle/regime-portfolio."""
     data = _load_round4_summary()
     gemini_overlay_audit = build_gemini_overlay_audit()
+    round5_holdout_audit = build_round5_holdout_audit()
     if not data:
         return {
             "error": "round4_summary.json unavailable",
             "primary_scores": [],
             "portfolio_scores": [],
             "gemini_overlay_audit": gemini_overlay_audit,
+            "round5_holdout_audit": round5_holdout_audit,
         }
 
     attestation = (data.get("artifacts") or {}).get("freeze_attestation.json") or {}
@@ -216,6 +428,7 @@ def load_regime_portfolio_payload() -> Dict[str, Any]:
             "historical conditional replay — not live P&L or PROVEN edge."
         ),
         "gemini_overlay_audit": gemini_overlay_audit,
+        "round5_holdout_audit": round5_holdout_audit,
     }
 
 
@@ -730,10 +943,20 @@ def evaluate_regime_edge(
             )
 
     r4 = _load_round4_summary()
+    universe_label = (
+        "all16"
+        if tuple(syms) == ROUND5_ALL_16_SYMBOLS
+        else "core8"
+        if tuple(syms) == DEFAULT_SYMBOLS
+        else "custom"
+    )
     payload = {
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
         "symbols": syms,
         "default_universe": list(DEFAULT_SYMBOLS),
+        "round5_all_16_symbols": list(ROUND5_ALL_16_SYMBOLS),
+        "round5_unseen_symbols": list(ROUND5_UNSEEN_SYMBOLS),
+        "universe": universe_label,
         "per_symbol": per_symbol,
         "round3_verdict": (_load_round3_summary().get("verdict") or "NO_PROVEN_EDGE"),
         "round4_headline": r4.get("headline"),
