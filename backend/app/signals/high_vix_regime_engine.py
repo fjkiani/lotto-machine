@@ -9,8 +9,11 @@ Round 7 out-of-universe: artifacts/round7_summary.json — UNTOUCHED_12 (Holm UN
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
+import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,6 +78,11 @@ ROUND4_EVIDENCE_TIER_H3 = "HISTORICAL_CONDITIONAL_UNPROVEN_HOLM_0071"
 ROUND4_EVIDENCE_TIER_H1 = "HISTORICAL_CONDITIONAL_UNPROVEN_HOLM_0174"
 H3_MEANREV_RET1_LONG_THRESHOLD = -0.015
 H2_SHORT_RIP_RET1_THRESHOLD = 0.015
+C059_SIGNAL_GAP_FLOOR = -0.010
+
+_YFINANCE_TTL_SECONDS = 60.0
+_yfinance_cache_lock = threading.Lock()
+_yfinance_history_cache: Dict[Tuple[str, str], Tuple[float, pd.DataFrame]] = {}
 
 CAPITULATION_CANDIDATE = "B_matched_long_control"
 MEAN_REVERSION_CANDIDATE = "A_mean_reversion_proxy"
@@ -850,8 +858,22 @@ def compute_point_in_time_features(
         raise ValueError("need >= 51 daily bars for sma50 point-in-time features")
 
     close = bars["close"]
+    open_series = bars["open"]
     high = bars["high"]
     volume = bars["volume"]
+
+    open_px = float(open_series.iloc[-1])
+    prev_close = float(close.iloc[-2]) if len(close) >= 2 else float("nan")
+    gap_signal = (
+        float((open_px / prev_close) - 1.0)
+        if prev_close and not np.isnan(prev_close) and prev_close > 0
+        else float("nan")
+    )
+    c059_gap_pass = (
+        bool(gap_signal >= C059_SIGNAL_GAP_FLOOR)
+        if not np.isnan(gap_signal)
+        else None
+    )
 
     ret1 = float(close.pct_change().iloc[-1])
     ret5 = float((close.iloc[-1] / close.iloc[-6]) - 1.0) if len(close) >= 6 else float("nan")
@@ -878,7 +900,10 @@ def compute_point_in_time_features(
     return {
         "as_of": as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of),
         "day": day_key,
+        "open": open_px,
         "close": float(close.iloc[-1]),
+        "gap_signal": gap_signal if not np.isnan(gap_signal) else None,
+        "c059_gap_pass": c059_gap_pass,
         "ret1": ret1,
         "ret5": ret5,
         "sma20": sma20,
@@ -897,6 +922,12 @@ def compute_point_in_time_features(
 
 
 def _fetch_yfinance_history(symbol: str, period: str = "6mo") -> pd.DataFrame:
+    cache_key = (str(symbol).upper(), str(period))
+    now = time.monotonic()
+    with _yfinance_cache_lock:
+        cached = _yfinance_history_cache.get(cache_key)
+        if cached is not None and (now - cached[0]) < _YFINANCE_TTL_SECONDS:
+            return cached[1].copy()
     try:
         import yfinance as yf
 
@@ -904,7 +935,18 @@ def _fetch_yfinance_history(symbol: str, period: str = "6mo") -> pd.DataFrame:
         hist = t.history(period=period, interval="1d", auto_adjust=True)
         if hist is None or hist.empty:
             raise RuntimeError(f"empty history for {symbol}")
-        return hist
+        with _yfinance_cache_lock:
+            if len(_yfinance_history_cache) >= 64:
+                expired = [
+                    k for k, (ts, _) in _yfinance_history_cache.items()
+                    if (now - ts) >= _YFINANCE_TTL_SECONDS
+                ]
+                for k in expired:
+                    _yfinance_history_cache.pop(k, None)
+                if len(_yfinance_history_cache) >= 64:
+                    _yfinance_history_cache.clear()
+            _yfinance_history_cache[cache_key] = (now, hist)
+        return hist.copy()
     except Exception as exc:
         logger.warning("yfinance fetch failed for %s: %s", symbol, exc)
         raise
@@ -1020,6 +1062,25 @@ def _signals_and_vetoes(
                     "empirical_card_1d": card,
                 }
             )
+            if features.get("c059_gap_pass") is True:
+                signals.append(
+                    {
+                        "signal_type": "C059_POST_PANIC_FIRST_UP_MOO",
+                        "symbol": symbol,
+                        "action": "LONG",
+                        "hold_horizons_days": [1, 2, 3],
+                        "entry_style": "next_open",
+                        "exit_style": "first_up_close_or_3d_max_moo",
+                        "frozen_rule": True,
+                        "conditions": {
+                            "vix_gt": 22,
+                            "ret1_lte": H3_MEANREV_RET1_LONG_THRESHOLD,
+                            "gap_signal_gte": C059_SIGNAL_GAP_FLOOR,
+                            "requires_c059_macro_gate": True,
+                        },
+                        "empirical_card_1d": card,
+                    }
+                )
 
         if ret1 is not None and ret1 >= H2_SHORT_RIP_RET1_THRESHOLD:
             h2_card = round4_empirical_card(ROUND4_H2_HYPOTHESIS)
@@ -1115,6 +1176,67 @@ def build_c059_macro_gate_summary(
             "gating_status",
             "ROUND6_SEALED_RISK_CONTROL_TELEMETRY_UNPROVEN_EDGE",
         ),
+    }
+
+
+def build_c059_strict_eligibility(
+    symbol: str,
+    features: Dict[str, Any],
+    credit_telemetry: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Full 5-gate sealed C059 rule check (round6_book.py SHA a48cae15...)."""
+    feats = coerce_round3_feature_returns(features or {})
+    tel = credit_telemetry or {}
+    vix = feats.get("vix")
+    ret1 = feats.get("ret1")
+    gap = feats.get("gap_signal")
+    vix_ok = bool(vix is not None and float(vix) > 22.0)
+    ret1_ok = bool(ret1 is not None and float(ret1) <= H3_MEANREV_RET1_LONG_THRESHOLD)
+    gap_ok: Optional[bool] = (
+        bool(float(gap) >= C059_SIGNAL_GAP_FLOOR)
+        if gap is not None and not (isinstance(gap, float) and np.isnan(gap))
+        else None
+    )
+    defensive = (symbol or "").upper() in C059_DEFENSIVE_DURATION_SYMBOLS
+    credit_ok = True if defensive else tel.get("c059_credit20_pass")
+    rate_ok = True if defensive else tel.get("c059_rate20_pass")
+    macro_ok = True if defensive else tel.get("c059_macro_gate_pass")
+    strict_ok = bool(
+        vix_ok
+        and ret1_ok
+        and gap_ok is True
+        and credit_ok is True
+        and rate_ok is True
+        and macro_ok is True
+    )
+    disqualifiers: List[str] = []
+    if not vix_ok:
+        disqualifiers.append("VIX_LE_22")
+    if not ret1_ok:
+        disqualifiers.append("RET1_GT_NEG_1_5PCT")
+    if gap_ok is False:
+        disqualifiers.append("C059_SIGNAL_GAP_LT_NEG_1_0PCT")
+    elif gap_ok is None:
+        disqualifiers.append("C059_SIGNAL_GAP_UNAVAILABLE")
+    if credit_ok is False:
+        disqualifiers.append("C059_CREDIT20_LT_NEG_2_0PCT")
+    if rate_ok is False:
+        disqualifiers.append("C059_RATE20_LT_NEG_3_0PCT")
+    if macro_ok is None and not defensive:
+        disqualifiers.append("C059_MACRO_TELEMETRY_UNAVAILABLE")
+    return {
+        "candidate_id": "C059",
+        "vix_gt_22": vix_ok,
+        "ret1_lte_neg_1_5pct": ret1_ok,
+        "gap_signal_pct": round(float(gap) * 100.0, 4) if gap_ok is not None else None,
+        "gap_gte_neg_1_0pct": gap_ok,
+        "credit20_gte_neg_2_0pct": credit_ok,
+        "rate20_gte_neg_3_0pct": rate_ok,
+        "strict_c059_eligible": strict_ok,
+        "disqualifiers": disqualifiers,
+        "entry_style": "next_open_moo",
+        "exit_style": "first_up_close_or_3d_max_moo",
+        "evidence_verdict": "UNPROVEN",
     }
 
 
@@ -1406,12 +1528,47 @@ def evaluate_regime_edge(
     if vix3m_series is None and not data_override:
         vix3m_series = _vix3m_series_from_fetch()
 
+    fetched_live: Dict[str, Any] = {}
+    missing_live_syms: List[str] = []
+    for sym in syms:
+        if not (data_override and sym in data_override) and sym not in missing_live_syms:
+            missing_live_syms.append(sym)
+    if data_override is None and "SPY" not in missing_live_syms and syms:
+        # Prefetch SPY concurrently with basket so _spy_closes_for_beta60 has zero sequential wait
+        missing_live_syms.append("SPY")
+
+    if missing_live_syms:
+        if len(missing_live_syms) == 1:
+            s0 = missing_live_syms[0]
+            try:
+                fetched_live[s0] = _fetch_yfinance_history(s0)
+            except Exception as exc:
+                fetched_live[s0] = exc
+        else:
+            max_w = min(8, len(missing_live_syms))
+            with ThreadPoolExecutor(max_workers=max_w) as pool:
+                fut_map = {
+                    s: pool.submit(_fetch_yfinance_history, s)
+                    for s in missing_live_syms
+                }
+                for s, fut in fut_map.items():
+                    try:
+                        fetched_live[s] = fut.result()
+                    except Exception as exc:
+                        fetched_live[s] = exc
+
+    if data_override is None and "SPY" in fetched_live and not isinstance(fetched_live["SPY"], Exception):
+        ohlcv_by_sym["SPY"] = fetched_live["SPY"]
+
     for sym in syms:
         try:
             if data_override and sym in data_override:
                 ohlcv = data_override[sym]
             else:
-                ohlcv = _fetch_yfinance_history(sym)
+                res = fetched_live.get(sym)
+                if isinstance(res, Exception):
+                    raise res
+                ohlcv = res if res is not None else _fetch_yfinance_history(sym)
             feats = compute_point_in_time_features(
                 ohlcv,
                 vix_close_by_day=vix_series,
@@ -1477,9 +1634,19 @@ def evaluate_regime_edge(
         as_of_day=as_of_day,
         hyg_override=hyg_override,
         ief_override=ief_override,
-        vix_override=vix_override,
+        vix_override=vix_override if vix_override is not None else vix_series,
         allow_network=credit_allow_network,
     )
+    credit_tel = payload["credit_rate_telemetry"]
+    payload["c059_strict_eligibility_by_symbol"] = {
+        str(row.get("symbol") or ""): build_c059_strict_eligibility(
+            str(row.get("symbol") or ""),
+            row["features"],
+            credit_tel if isinstance(credit_tel, dict) else None,
+        )
+        for row in per_symbol
+        if "features" in row and isinstance(row["features"], dict)
+    }
     return payload
 
 
@@ -1622,6 +1789,9 @@ def vet_proposed_trade(
         "evidence_tier": evidence_tier,
         "gemini_conviction": gemini,
         "c059_macro_gate": c059_macro_gate,
+        "c059_strict_eligibility": build_c059_strict_eligibility(
+            sym, features, credit_telemetry
+        ),
         "credit_rate_telemetry": credit_telemetry,
         "spy_hedge_ticket": spy_hedge_ticket,
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),

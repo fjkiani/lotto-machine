@@ -396,3 +396,35 @@ class TestPostPanicStabilizationApprovesLong:
         )
         assert vet["approved"] is True
         assert vet["sizing"]["recommended_size"] > 0
+        c059_spy = vet["c059_strict_eligibility"]
+        assert c059_spy["gap_gte_neg_1_0pct"] is True
+        assert c059_spy["strict_c059_eligible"] is True
+        sig_types = {s["signal_type"] for s in (vet["active_signals"] or [])}
+        assert "C059_POST_PANIC_FIRST_UP_MOO" in sig_types
+
+    def test_c059_signal_gap_filter_distinguishes_2020_04_21_gapdown_from_2022_04_26_orderly_selloff(
+        self,
+    ) -> None:
+        # Real 2020-04-21 SMH opened -1.70% below prior close (< -1.0% C059 gap floor):
+        # Round-4 H1/H3 fire and macro credit/rate pass, but strict 5-gate C059 is False.
+        data_2020, vix_2020, vix3m_2020 = _crisis_data("COVID_2020", "2020-04-21")
+        vet_smh = hve.vet_proposed_trade(
+            "SMH",
+            "LONG",
+            kill_count=0,
+            data_override=data_2020,
+            vix_override=vix_2020,
+            vix3m_override=vix3m_2020,
+            enforce_c059_gate=True,
+        )
+        elig_smh = vet_smh["c059_strict_eligibility"]
+        assert elig_smh["vix_gt_22"] is True
+        assert elig_smh["ret1_lte_neg_1_5pct"] is True
+        assert elig_smh["credit20_gte_neg_2_0pct"] is True
+        assert elig_smh["rate20_gte_neg_3_0pct"] is True
+        assert elig_smh["gap_gte_neg_1_0pct"] is False
+        assert elig_smh["strict_c059_eligible"] is False
+        assert "C059_SIGNAL_GAP_LT_NEG_1_0PCT" in elig_smh["disqualifiers"]
+        sig_types_smh = {s["signal_type"] for s in (vet_smh["active_signals"] or [])}
+        assert "H1_CAPITULATION_LONG_1D" in sig_types_smh
+        assert "C059_POST_PANIC_FIRST_UP_MOO" not in sig_types_smh
