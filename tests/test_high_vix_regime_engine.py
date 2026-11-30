@@ -686,6 +686,82 @@ def _high_vix_capitulation_bars() -> tuple[pd.DataFrame, pd.Series, pd.Series]:
     return bars, vix, vix3m
 
 
+def test_vet_spy_hedge_ticket_offline_data_override_no_network(monkeypatch):
+    from backend.app.signals import credit_cascade_monitor as ccm
+
+    bars, vix, vix3m = _high_vix_capitulation_bars()
+    asset_bars = bars.copy()
+    asset_closes = asset_bars["close"].astype(float)
+    spy_rets = bars["close"].astype(float).pct_change().fillna(0.0)
+    asset_bars["close"] = (1.0 + 1.25 * spy_rets).cumprod() * float(asset_closes.iloc[0])
+    data = {"SPY": bars, "XBI": asset_bars}
+    credit_ok = {
+        "c059_credit20_pass": True,
+        "c059_rate20_pass": True,
+        "c059_macro_gate_pass": True,
+        "gating_status": "TEST_STUB",
+    }
+
+    def _forbidden(*_a, **_k):
+        raise AssertionError("network forbidden in offline vet")
+
+    monkeypatch.setattr(hve, "_fetch_yfinance_history", _forbidden)
+    monkeypatch.setattr(
+        ccm,
+        "compute_credit_cascade_telemetry",
+        lambda **_k: (_ for _ in ()).throw(AssertionError("credit network forbidden")),
+    )
+
+    result = hve.vet_proposed_trade(
+        "XBI",
+        "LONG",
+        kill_count=0,
+        data_override=data,
+        vix_override=vix,
+        vix3m_override=vix3m,
+        credit_telemetry=credit_ok,
+        enforce_c059_gate=False,
+    )
+    ticket = result["spy_hedge_ticket"]
+    assert ticket["eligible"] is True
+    beta = ticket["spy_beta_60d"]
+    assert beta == pytest.approx(1.25, rel=0.02)
+    assert ticket["hedge_notional_per_1k_long"] == pytest.approx(1000.0 * beta, rel=1e-3)
+    assert ticket["recommended_spy_short_size"] == pytest.approx(
+        result["sizing"]["recommended_size"] * beta,
+        rel=1e-4,
+    )
+    assert ticket["telemetry_status"] == hve.ROUND7_SPY_HEDGE_SIZING_TELEMETRY
+
+
+def test_vet_auto_credit_telemetry_when_enforce_and_no_override(monkeypatch):
+    from backend.app.signals import credit_cascade_monitor as ccm
+
+    bars, vix, vix3m = _high_vix_capitulation_bars()
+    captured: dict = {}
+
+    def _fake_credit(**kwargs):
+        captured.update(kwargs)
+        return {
+            "c059_macro_gate_pass": True,
+            "c059_credit20_pass": True,
+            "c059_rate20_pass": True,
+        }
+
+    monkeypatch.setattr(hve, "_fetch_yfinance_history", lambda _s, period="6mo": bars)
+    monkeypatch.setattr(hve, "_vix_series_from_fetch", lambda: vix)
+    monkeypatch.setattr(hve, "_vix3m_series_from_fetch", lambda: vix3m)
+    monkeypatch.setattr(ccm, "compute_credit_cascade_telemetry", _fake_credit)
+
+    hve.vet_proposed_trade(
+        "SPY",
+        "LONG",
+        kill_count=0,
+        enforce_c059_gate=True,
+    )
+    assert captured.get("allow_network") is True
+
+
 def test_vet_gemini_sell_does_not_veto_approved_long(monkeypatch):
     bars, vix, vix3m = _high_vix_capitulation_bars()
 

@@ -47,7 +47,9 @@ ROUND7_UNTOUCHED_12_SYMBOLS = (
     "SLV",
 )
 ROUND7_ALL_28_SYMBOLS = ROUND5_ALL_16_SYMBOLS + ROUND7_UNTOUCHED_12_SYMBOLS
-ROUND7_SPY_HEDGE_SIZING_TELEMETRY = "ROUND7_IN_FLIGHT_DIAGNOSTIC_TELEMETRY"
+ROUND7_SPY_HEDGE_SIZING_TELEMETRY = (
+    "ROUND7_DIAGNOSTIC_SPY_BETA_HEDGE_SIZING_UNPROVEN"
+)
 C059_DEFENSIVE_DURATION_SYMBOLS = frozenset({"TLT", "IEF", "SHY", "BIL"})
 C059_MACRO_CASCADE_VETO_TYPE = "C059_MACRO_CASCADE_VETO"
 C059_MACRO_CASCADE_VETO_REASON = (
@@ -984,10 +986,20 @@ def build_c059_macro_gate_summary(
 ) -> Dict[str, Any]:
     """Round-6 C059 telemetry overlay — historical risk control, UNPROVEN statistical edge."""
     tel = credit_telemetry or {}
+    macro_pass = tel.get("c059_macro_gate_pass")
+    if enforce_c059_gate and macro_pass is False:
+        display_status = "C059_MACRO_CASCADE_VETO"
+    elif macro_pass is True:
+        display_status = "PASS"
+    elif macro_pass is False:
+        display_status = "FAIL"
+    else:
+        display_status = "UNKNOWN"
     return {
         "c059_credit20_pass": tel.get("c059_credit20_pass"),
         "c059_rate20_pass": tel.get("c059_rate20_pass"),
-        "c059_macro_gate_pass": tel.get("c059_macro_gate_pass"),
+        "c059_macro_gate_pass": macro_pass,
+        "status": display_status,
         "enforced": bool(enforce_c059_gate),
         "gating_status": tel.get(
             "gating_status",
@@ -1204,6 +1216,61 @@ def _attach_spy_beta_hedge_fields(
         row["spy_hedge_notional_per_1k"] = round(1000.0 * float(beta), 2)
 
 
+def _build_spy_hedge_ticket(
+    sym: str,
+    proposed_action: str,
+    approved: bool,
+    sizing: Dict[str, Any],
+    ohlcv: pd.DataFrame,
+    data_override: Optional[Dict[str, pd.DataFrame]],
+    as_of_day: Optional[str],
+) -> Dict[str, Any]:
+    """Round-7 diagnostic pair-hedge sizing ticket (UNPROVEN statistical edge)."""
+    action = (proposed_action or "").strip().upper()
+    ohlcv_by_sym: Dict[str, pd.DataFrame] = {sym: ohlcv}
+    spy_closes = _spy_closes_for_beta60(ohlcv_by_sym, data_override)
+    spy_beta_60d: Optional[float] = None
+    if spy_closes is not None:
+        try:
+            asset_closes = _closes_by_trading_day(ohlcv)
+            if sym == "SPY" and len(asset_closes) >= 61:
+                spy_beta_60d = 1.0
+            else:
+                spy_beta_60d = compute_point_in_time_spy_beta60(
+                    asset_closes,
+                    spy_closes,
+                    as_of_day=as_of_day,
+                )
+        except Exception:
+            spy_beta_60d = None
+
+    ineligible: Dict[str, Any] = {
+        "eligible": False,
+        "spy_beta_60d": round(spy_beta_60d, 4) if spy_beta_60d is not None else None,
+        "telemetry_status": ROUND7_SPY_HEDGE_SIZING_TELEMETRY,
+    }
+    if (
+        action in ("BUY", "LONG")
+        and sym not in C059_DEFENSIVE_DURATION_SYMBOLS
+        and approved
+        and spy_beta_60d is not None
+        and np.isfinite(spy_beta_60d)
+    ):
+        return {
+            "eligible": True,
+            "hedge_symbol": "SPY",
+            "hedge_action": "SHORT_MOO",
+            "spy_beta_60d": round(float(spy_beta_60d), 4),
+            "hedge_notional_per_1k_long": round(1000.0 * float(spy_beta_60d), 2),
+            "recommended_long_size": sizing["recommended_size"],
+            "recommended_spy_short_size": round(
+                float(sizing["recommended_size"]) * float(spy_beta_60d), 4
+            ),
+            "telemetry_status": ROUND7_SPY_HEDGE_SIZING_TELEMETRY,
+        }
+    return ineligible
+
+
 def evaluate_regime_edge(
     symbols: Optional[List[str]] = None,
     data_override: Optional[Dict[str, pd.DataFrame]] = None,
@@ -1350,6 +1417,26 @@ def vet_proposed_trade(
         vix_close_by_day=vix_series,
         vix3m_close_by_day=vix3m_series,
     )
+    day_key = features.get("day")
+
+    if credit_telemetry is None:
+        from backend.app.signals.credit_cascade_monitor import compute_credit_cascade_telemetry
+
+        if data_override is not None:
+            credit_telemetry = compute_credit_cascade_telemetry(
+                as_of_day=day_key,
+                hyg_override=data_override.get("HYG"),
+                ief_override=data_override.get("IEF"),
+                vix_override=vix_series,
+                allow_network=False,
+            )
+        elif enforce_c059_gate:
+            credit_telemetry = compute_credit_cascade_telemetry(
+                as_of_day=day_key,
+                vix_override=vix_series,
+                allow_network=True,
+            )
+
     veto = resolve_proposed_trade_veto(features, proposed_action)
     sizing = apply_triple_kill_sizing(kill_count)
 
@@ -1399,6 +1486,16 @@ def vet_proposed_trade(
     gemini = optional_gemini_conviction(context, include_gemini_decision)
     gemini = _attach_gemini_advisory_only(gemini, mechanical)
 
+    spy_hedge_ticket = _build_spy_hedge_ticket(
+        sym,
+        proposed_action,
+        approved,
+        sizing,
+        ohlcv,
+        data_override,
+        day_key,
+    )
+
     # Hard lock: LLM overlay is advisory — never mutates mechanical approve/veto/sizing/signals.
     return {
         "symbol": sym,
@@ -1413,6 +1510,8 @@ def vet_proposed_trade(
         "evidence_tier": evidence_tier,
         "gemini_conviction": gemini,
         "c059_macro_gate": c059_macro_gate,
+        "credit_rate_telemetry": credit_telemetry,
+        "spy_hedge_ticket": spy_hedge_ticket,
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
     }
 

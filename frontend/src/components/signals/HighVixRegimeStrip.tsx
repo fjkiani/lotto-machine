@@ -172,9 +172,30 @@ interface Round6WalkforwardAudit {
   git_commit?: string;
 }
 
+interface C059MacroGateSummary {
+  status?: string;
+  c059_macro_gate_pass?: boolean | null;
+  c059_credit20_pass?: boolean | null;
+  c059_rate20_pass?: boolean | null;
+  enforced?: boolean;
+  gating_status?: string;
+}
+
+interface SpyHedgeTicket {
+  eligible?: boolean;
+  spy_beta_60d?: number | null;
+  hedge_symbol?: string;
+  hedge_action?: string;
+  hedge_notional_per_1k_long?: number;
+  recommended_long_size?: number;
+  recommended_spy_short_size?: number;
+  telemetry_status?: string;
+}
+
 interface RegimeCheckResult {
   approved?: boolean;
   veto?: { veto_type?: string; reason?: string } | null;
+  veto_reason?: string | null;
   sizing?: {
     triple_kill?: boolean;
     no_trade?: boolean;
@@ -184,7 +205,33 @@ interface RegimeCheckResult {
   };
   reasons?: string[];
   error?: string;
+  c059_macro_gate?: C059MacroGateSummary;
+  credit_rate_telemetry?: CreditRateTelemetry | null;
+  spy_hedge_ticket?: SpyHedgeTicket | null;
 }
+
+const REGIME_CHECK_SYMBOL_SUGGESTIONS = [
+  'SPY',
+  'QQQ',
+  'IWM',
+  'DIA',
+  'SMH',
+  'XLF',
+  'XLE',
+  'TLT',
+  'IGV',
+  'XBI',
+  'IBB',
+  'KBE',
+  'XHB',
+  'XME',
+  'VNQ',
+  'GDX',
+  'EFA',
+  'EWJ',
+  'EWZ',
+  'SLV',
+] as const;
 
 function backwardationPill(
   ratio: number | null | undefined,
@@ -549,6 +596,7 @@ export function HighVixRegimeStrip() {
   const [checkSymbol, setCheckSymbol] = useState('SPY');
   const [checkAction, setCheckAction] = useState<'LONG' | 'SHORT'>('LONG');
   const [killCount, setKillCount] = useState(0);
+  const [enforceC059Gate, setEnforceC059Gate] = useState(true);
   const [checkLoading, setCheckLoading] = useState(false);
   const [checkResult, setCheckResult] = useState<RegimeCheckResult | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
@@ -584,9 +632,10 @@ export function HighVixRegimeStrip() {
     setCheckResult(null);
     try {
       const res = (await oracleApi.postRegimeCheck({
-        symbol: checkSymbol,
+        symbol: checkSymbol.trim().toUpperCase(),
         proposed_action: checkAction,
         kill_count: killCount,
+        enforce_c059_gate: enforceC059Gate,
       })) as RegimeCheckResult;
       setCheckResult(res);
     } catch (e: unknown) {
@@ -755,15 +804,18 @@ export function HighVixRegimeStrip() {
           <div className="flex flex-wrap gap-2 items-end">
             <label className="text-[10px] font-mono text-text-muted">
               Symbol
-              <select
-                className="mt-1 block bg-bg-primary border border-border-subtle rounded px-2 py-1 text-xs text-text-primary"
+              <input
+                type="text"
+                list="regime-check-symbols"
+                className="mt-1 block w-24 bg-bg-primary border border-border-subtle rounded px-2 py-1 text-xs text-text-primary uppercase"
                 value={checkSymbol}
-                onChange={(e) => setCheckSymbol(e.target.value)}
-              >
-                {['SPY', 'QQQ', 'IWM', 'DIA', 'SMH', 'XLF', 'XLE', 'TLT'].map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                onChange={(e) => setCheckSymbol(e.target.value.toUpperCase())}
+              />
+              <datalist id="regime-check-symbols">
+                {REGIME_CHECK_SYMBOL_SUGGESTIONS.map((s) => (
+                  <option key={s} value={s} />
                 ))}
-              </select>
+              </datalist>
             </label>
             <label className="text-[10px] font-mono text-text-muted">
               Action
@@ -786,6 +838,16 @@ export function HighVixRegimeStrip() {
                 value={killCount}
                 onChange={(e) => setKillCount(Math.max(0, parseInt(e.target.value, 10) || 0))}
               />
+            </label>
+            <label className="flex items-center gap-2 text-[10px] font-mono text-text-muted cursor-pointer pb-1">
+              <input
+                type="checkbox"
+                checked={enforceC059Gate}
+                onChange={(e) => setEnforceC059Gate(e.target.checked)}
+                className="rounded border-border-subtle"
+              />
+              Enforce C059 Credit/Rate Gate
+              <span className="text-zinc-500">(historical risk control — UNPROVEN edge)</span>
             </label>
             <button
               type="button"
@@ -814,6 +876,68 @@ export function HighVixRegimeStrip() {
                 <li key={r}>{r}</li>
               ))}
             </ul>
+          )}
+          {checkResult?.c059_macro_gate && (
+            <div className="rounded-lg border border-violet-500/30 bg-violet-500/5 px-3 py-2 text-[10px] font-mono space-y-1">
+              <div className="uppercase tracking-widest text-violet-300/90 font-bold">
+                C059 macro gate (diagnostic — UNPROVEN edge)
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <span>
+                  Status:{' '}
+                  <span
+                    className={
+                      checkResult.c059_macro_gate.status === 'PASS'
+                        ? 'text-emerald-400'
+                        : 'text-rose-400'
+                    }
+                  >
+                    {checkResult.c059_macro_gate.status ?? 'UNKNOWN'}
+                  </span>
+                </span>
+                {checkResult.c059_macro_gate.enforced && (
+                  <span className="text-amber-300">enforced</span>
+                )}
+                {typeof checkResult.c059_macro_gate.c059_macro_gate_pass === 'boolean' && (
+                  <span>
+                    macro pass: {checkResult.c059_macro_gate.c059_macro_gate_pass ? 'yes' : 'no'}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+          {checkResult?.spy_hedge_ticket && (
+            <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 px-3 py-2 text-[10px] font-mono space-y-1">
+              <div className="uppercase tracking-widest text-sky-300/90 font-bold">
+                SPY β60 hedge ticket (Round-7 diagnostic — UNPROVEN)
+              </div>
+              {typeof checkResult.spy_hedge_ticket.spy_beta_60d === 'number' && (
+                <div>β60d: {checkResult.spy_hedge_ticket.spy_beta_60d.toFixed(4)}</div>
+              )}
+              {checkResult.spy_hedge_ticket.eligible ? (
+                <>
+                  {typeof checkResult.spy_hedge_ticket.hedge_notional_per_1k_long === 'number' && (
+                    <div>
+                      Short SPY MOO hedge: $
+                      {checkResult.spy_hedge_ticket.hedge_notional_per_1k_long.toFixed(2)} per
+                      $1k long
+                    </div>
+                  )}
+                  {typeof checkResult.spy_hedge_ticket.recommended_spy_short_size === 'number' && (
+                    <div>
+                      recommended SPY short size:{' '}
+                      {formatSizeFraction(checkResult.spy_hedge_ticket.recommended_spy_short_size)}{' '}
+                      (vs long {formatSizeFraction(checkResult.spy_hedge_ticket.recommended_long_size)})
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-text-muted">Hedge ticket not eligible for this check.</div>
+              )}
+              {checkResult.spy_hedge_ticket.telemetry_status && (
+                <div className="text-zinc-500 italic">{checkResult.spy_hedge_ticket.telemetry_status}</div>
+              )}
+            </div>
           )}
         </div>
       </div>

@@ -1141,6 +1141,7 @@ class RegimeCheckRequest(BaseModel):
     proposed_action: str
     kill_count: int = 0
     include_gemini_decision: bool = False
+    enforce_c059_gate: bool = False
 
 
 @router.get("/oracle/regime-edge")
@@ -1196,13 +1197,22 @@ async def oracle_regime_portfolio():
 @router.post("/oracle/regime-check")
 async def oracle_regime_check(req: RegimeCheckRequest):
     """Vet a proposed trade against crash-short veto + triple-kill sizing."""
+    from backend.app.signals.credit_cascade_monitor import compute_credit_cascade_telemetry
     from backend.app.signals.high_vix_regime_engine import vet_proposed_trade
+
+    credit_telemetry = None
+    try:
+        credit_telemetry = compute_credit_cascade_telemetry(allow_network=True)
+    except Exception as exc:
+        logger.warning("regime-check credit telemetry unavailable: %s", exc)
 
     return vet_proposed_trade(
         symbol=req.symbol,
         proposed_action=req.proposed_action,
         kill_count=req.kill_count,
         include_gemini_decision=req.include_gemini_decision,
+        credit_telemetry=credit_telemetry,
+        enforce_c059_gate=req.enforce_c059_gate,
     )
 
 
