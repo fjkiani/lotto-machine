@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { oracleApi } from '../../lib/api';
-import { formatPctPoints, formatReturnDecimal, formatSlotCapPercent } from './regimeUnitFormat';
+import {
+  formatC059FloorDecimal,
+  formatPctPoints,
+  formatReturnDecimal,
+  formatSlotCapPercent,
+} from './regimeUnitFormat';
 
 type RegimeSignal = { signal_type?: string; action?: string };
 type RegimeVeto = { veto_type?: string; blocked_action?: string };
@@ -23,6 +28,13 @@ interface CreditRateTelemetry {
   hyg_ief_below_sma20?: boolean | null;
   hyg_ief_ret5?: number | null;
   ief_ret5?: number | null;
+  hyg_ief_ret20?: number | null;
+  ief_ret20?: number | null;
+  c059_credit20_pass?: boolean | null;
+  c059_rate20_pass?: boolean | null;
+  c059_macro_gate_pass?: boolean | null;
+  c059_credit20_floor?: number | null;
+  c059_rate20_floor?: number | null;
   vol_scaled_slot_weight?: number | null;
   diagnostic_only?: boolean;
   gating_status?: string;
@@ -268,14 +280,59 @@ function CreditMacroTelemetryPills({ telemetry }: { telemetry: CreditRateTelemet
           IEF 5d {ief5d}
         </span>
       )}
+      {typeof telemetry.hyg_ief_ret20 === 'number' && (
+        <C059GateBadge
+          label="Credit20"
+          ret20={telemetry.hyg_ief_ret20}
+          pass={telemetry.c059_credit20_pass}
+          floor={telemetry.c059_credit20_floor ?? -0.02}
+        />
+      )}
+      {typeof telemetry.ief_ret20 === 'number' && (
+        <C059GateBadge
+          label="Rate20"
+          ret20={telemetry.ief_ret20}
+          pass={telemetry.c059_rate20_pass}
+          floor={telemetry.c059_rate20_floor ?? -0.03}
+        />
+      )}
       <span
         className={pillClass}
-        title="Inverse-VIX slot cap (diagnostic only — Round 6 walk-forward pending)"
+        title="Inverse-VIX slot cap (diagnostic only — sealed telemetry, UNPROVEN edge)"
       >
         Inv-VIX Slot {invSlot}
-        <span className="text-indigo-300/70 ml-1">· diag · R6 pending</span>
+        <span className="text-indigo-300/70 ml-1">· diag · R6 sealed</span>
       </span>
     </div>
+  );
+}
+
+function C059GateBadge({
+  label,
+  ret20,
+  pass,
+  floor,
+}: {
+  label: string;
+  ret20: number;
+  pass?: boolean | null;
+  floor: number;
+}) {
+  const blocked = pass === false;
+  const gatePass = pass === true;
+  const border = blocked
+    ? 'border-rose-500/50 text-rose-200 bg-rose-500/10'
+    : gatePass
+      ? 'border-emerald-500/45 text-emerald-200 bg-emerald-500/10'
+      : 'border-indigo-500/30 text-indigo-200 bg-indigo-500/10';
+  return (
+    <span
+      className={`text-[9px] font-mono px-1.5 py-0.5 rounded border ${border}`}
+      title={`${label} 20d vs floor ${formatC059FloorDecimal(floor)}`}
+    >
+      {label} {formatReturnDecimal(ret20)} vs {formatC059FloorDecimal(floor)}{' '}
+      {blocked ? 'CASCADE VETO' : gatePass ? 'PASS' : ''}
+    </span>
   );
 }
 

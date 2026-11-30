@@ -22,7 +22,12 @@ logger = logging.getLogger(__name__)
 HYG_SYMBOL = "HYG"
 IEF_SYMBOL = "IEF"
 
-GATING_STATUS_ROUND6_PENDING = "ROUND6_WALKFORWARD_PENDING_DOES_NOT_GATE_H1_H3"
+GATING_STATUS_ROUND6_SEALED = "ROUND6_SEALED_RISK_CONTROL_TELEMETRY_UNPROVEN_EDGE"
+GATING_STATUS_ROUND6_PENDING = GATING_STATUS_ROUND6_SEALED  # legacy alias for tests importing old name
+
+ROUND6_C059_CREDIT20_FLOOR = -0.02
+ROUND6_C059_RATE20_FLOOR = -0.03
+
 FLAT_SLOT_WEIGHT = 0.333333
 INVERSE_VIX_NUMERATOR = 22.0
 
@@ -103,7 +108,7 @@ def compute_credit_cascade_telemetry(
     """
     base: Dict[str, Any] = {
         "diagnostic_only": True,
-        "gating_status": GATING_STATUS_ROUND6_PENDING,
+        "gating_status": GATING_STATUS_ROUND6_SEALED,
         "flat_slot_weight": FLAT_SLOT_WEIGHT,
     }
 
@@ -166,6 +171,12 @@ def compute_credit_cascade_telemetry(
         if len(ief_aligned) >= 6
         else None
     )
+    hyg_ief_ret20 = float((ratio.iloc[-1] / ratio.iloc[-21]) - 1.0)
+    ief_ret20 = float((ief_aligned.iloc[-1] / ief_aligned.iloc[-21]) - 1.0)
+
+    c059_credit20_pass = bool(hyg_ief_ret20 >= ROUND6_C059_CREDIT20_FLOOR)
+    c059_rate20_pass = bool(ief_ret20 >= ROUND6_C059_RATE20_FLOOR)
+    c059_macro_gate_pass = bool(c059_credit20_pass and c059_rate20_pass)
 
     vix_series = _close_series_from_input(vix_override)
     vix_val: Optional[float] = None
@@ -194,6 +205,13 @@ def compute_credit_cascade_telemetry(
         "hyg_ief_below_sma20": hyg_ief_below_sma20,
         "hyg_ief_ret5": hyg_ief_ret5,
         "ief_ret5": ief_ret5,
+        "hyg_ief_ret20": hyg_ief_ret20,
+        "ief_ret20": ief_ret20,
+        "c059_credit20_pass": c059_credit20_pass,
+        "c059_rate20_pass": c059_rate20_pass,
+        "c059_macro_gate_pass": c059_macro_gate_pass,
+        "c059_credit20_floor": ROUND6_C059_CREDIT20_FLOOR,
+        "c059_rate20_floor": ROUND6_C059_RATE20_FLOOR,
         "vix": vix_val,
         "vix_asof_day": vix_asof,
         "inverse_vix_scale": inverse_vix_scale,
