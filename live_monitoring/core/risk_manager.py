@@ -24,6 +24,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 CIRCUIT_BREAKER_STATE_FILE = "/tmp/risk_manager_circuit_breaker.json"
+REGIME_VETO_TYPES = frozenset({"CRASH_SHORT_VETO", "H2_SHORT_RIP_KILLED_ROUND4"})
 
 
 @dataclass
@@ -48,6 +49,7 @@ class RiskLimits:
     circuit_breaker_pnl_pct: float = -0.03  # -3% P&L = stop all trading
     stop_loss_buffer_atr_mult: float = 1.5  # Stop = DP edge + 1.5 * ATR
     min_stop_distance_pct: float = 0.005  # Minimum 0.5% from entry
+    apply_inverse_vix_scale: bool = False  # Legacy callers off; enable per signal or limits
 
 
 class RiskManager:
@@ -62,11 +64,13 @@ class RiskManager:
         self.daily_pnl_pct: float = 0.0
         self.circuit_breaker_triggered: bool = False
         
-        # Track correlated symbols (SPY, QQQ, DIA are correlated)
+        # Round-5 ETF clusters (equity beta, semis/tech, defensive, rates, energy/hard assets)
         self.correlated_groups = [
-            {'SPY', 'QQQ', 'DIA', 'IWM'},  # Major indices
-            {'AAPL', 'MSFT', 'GOOGL', 'GOOG', 'META', 'AMZN'},  # Tech
-            {'NVDA', 'AMD', 'AVGO', 'TSM'},  # Semiconductors
+            {'SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLY', 'XLI', 'XLF', 'EEM'},
+            {'SMH', 'XLK', 'QQQ', 'AAPL', 'MSFT', 'GOOGL', 'GOOG', 'META', 'AMZN', 'NVDA', 'AMD', 'AVGO', 'TSM'},
+            {'XLV', 'XLP', 'XLU'},
+            {'TLT', 'IEF', 'SHY'},
+            {'XLE', 'GLD'},
         ]
         
         logger.info("🛡️  Risk Manager initialized")
@@ -96,7 +100,36 @@ class RiskManager:
         account_value = self.initial_capital + (self.daily_pnl_pct * self.initial_capital)
         
         return max(account_value, 0.0)  # Can't go negative
-    
+
+    @staticmethod
+    def _regime_veto_active(signal) -> bool:
+        if signal is None:
+            return False
+        veto = getattr(signal, "regime_veto", None)
+        if isinstance(veto, dict):
+            return veto.get("veto_type") in REGIME_VETO_TYPES
+        if veto in REGIME_VETO_TYPES:
+            return True
+        return False
+
+    def _scale_for_inverse_vix(self, signal, position_pct: float, position_value: float) -> tuple[float, float]:
+        apply_scale = self.limits.apply_inverse_vix_scale or bool(
+            getattr(signal, "apply_inverse_vix", False)
+        )
+        if not apply_scale:
+            return position_pct, position_value
+        vix = getattr(signal, "vix", None)
+        if vix is None:
+            return position_pct, position_value
+        try:
+            vix_f = float(vix)
+        except (TypeError, ValueError):
+            return position_pct, position_value
+        if vix_f <= 22.0:
+            return position_pct, position_value
+        factor = min(1.0, 22.0 / vix_f)
+        return position_pct * factor, position_value * factor
+
     def calculate_position_size(
         self, 
         signal,  # Union[LiveSignal, LotterySignal] - using Any for now to avoid import issues
@@ -116,7 +149,16 @@ class RiskManager:
             (position_size_pct, position_size_dollars)
         """
         account_value = self.get_current_account_value()
-        
+
+        if self._regime_veto_active(signal):
+            veto = getattr(signal, "regime_veto", None)
+            label = veto if isinstance(veto, str) else (veto or {}).get("veto_type", "REGIME_VETO")
+            logger.warning(
+                "Regime veto %s — position size forced to 0",
+                label,
+            )
+            return 0.0, 0.0
+
         # Determine if this is a lottery signal
         is_lottery = False
         try:
@@ -176,9 +218,10 @@ class RiskManager:
             # Position size = max risk dollars (this is the premium we pay)
             premium = getattr(signal, 'entry_price', 0.0)
             if premium > 0:
-                # How many contracts can we buy with max risk?
-                max_contracts = int(max_position_value / premium)
-                position_value = max_contracts * premium
+                contract_multiplier = getattr(signal, 'contract_multiplier', 100) or 100
+                contract_cost = premium * contract_multiplier
+                max_contracts = int(max_position_value / contract_cost)
+                position_value = max_contracts * contract_cost
                 position_pct = (position_value / account_value) if account_value > 0 else 0.0
             else:
                 position_pct = risk_pct  # Fallback
@@ -211,16 +254,27 @@ class RiskManager:
                 position_value = account_value * position_pct
             except Exception as exc:
                 logger.debug("regime kill sizing skipped: %s", exc)
-        
+
+        position_pct, position_value = self._scale_for_inverse_vix(
+            signal, position_pct, position_value
+        )
+
         return position_pct, position_value
     
-    def can_open_position(self, symbol: str, position_size_pct: float) -> tuple[bool, str]:
+    def can_open_position(
+        self, symbol: str, position_size_pct: float, signal=None
+    ) -> tuple[bool, str]:
         """
         Check if we can open a new position
         
         Returns:
             (can_open: bool, reason: str)
         """
+        if self._regime_veto_active(signal):
+            veto = getattr(signal, "regime_veto", None)
+            label = veto if isinstance(veto, str) else (veto or {}).get("veto_type", "REGIME_VETO")
+            return False, f"Regime veto active: {label}"
+
         # Circuit breaker check (internal)
         if self.circuit_breaker_triggered:
             return False, "Circuit breaker triggered - trading halted"
@@ -241,8 +295,8 @@ class RiskManager:
         except Exception:
             pass  # Don't block on snapshot read failure
         
-        # Daily drawdown check
-        if self.daily_pnl_pct <= self.limits.max_daily_drawdown_pct:
+        # Daily drawdown check (limit is positive magnitude, PnL is signed)
+        if self.daily_pnl_pct <= -self.limits.max_daily_drawdown_pct:
             return False, f"Daily drawdown limit reached: {self.daily_pnl_pct:.2%}"
         
         # Max open positions check
