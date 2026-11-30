@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 import pytest
 
@@ -52,7 +52,7 @@ def test_options_contract_multiplier_caps_lottery_size_at_one_percent_risk():
 def test_correlated_groups_block_third_us_equity_etf():
     limits = RiskLimits(max_correlated_positions=2, max_position_size_pct=0.05)
     rm = RiskManager(limits=limits, initial_capital=100_000.0)
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
     rm.open_positions = [
         Position("SPY", 500.0, 490.0, 0.02, "BREAKOUT", now),
         Position("QQQ", 400.0, 390.0, 0.02, "BREAKOUT", now),
@@ -89,6 +89,21 @@ def test_regime_veto_forces_zero_size_and_blocks_open(veto):
     can_open, reason = rm.can_open_position("SPY", 0.02, signal=signal)
     assert can_open is False
     assert "veto" in reason.lower()
+
+
+def test_daily_drawdown_gate_allows_flat_pnl_blocks_at_limit():
+    limits = RiskLimits(max_daily_drawdown_pct=0.05)
+    rm = RiskManager(limits=limits, initial_capital=100_000.0)
+    rm.daily_pnl_pct = 0.0
+
+    can_open, reason = rm.can_open_position("SPY", 0.02)
+    assert can_open is True
+    assert reason == "OK"
+
+    rm.daily_pnl_pct = -0.05
+    can_open, reason = rm.can_open_position("SPY", 0.02)
+    assert can_open is False
+    assert "drawdown" in reason.lower()
 
 
 def test_apply_inverse_vix_scale_halves_size_when_vix_is_44():
