@@ -80,7 +80,7 @@ H3_MEANREV_RET1_LONG_THRESHOLD = -0.015
 H2_SHORT_RIP_RET1_THRESHOLD = 0.015
 C059_SIGNAL_GAP_FLOOR = -0.010
 
-_YFINANCE_TTL_SECONDS = 60.0
+_YFINANCE_TTL_SECONDS = 180.0
 _yfinance_cache_lock = threading.Lock()
 _yfinance_history_cache: Dict[Tuple[str, str], Tuple[float, pd.DataFrame]] = {}
 
@@ -936,20 +936,76 @@ def _fetch_yfinance_history(symbol: str, period: str = "6mo") -> pd.DataFrame:
         if hist is None or hist.empty:
             raise RuntimeError(f"empty history for {symbol}")
         with _yfinance_cache_lock:
-            if len(_yfinance_history_cache) >= 64:
+            if len(_yfinance_history_cache) >= 160:
                 expired = [
                     k for k, (ts, _) in _yfinance_history_cache.items()
                     if (now - ts) >= _YFINANCE_TTL_SECONDS
                 ]
                 for k in expired:
                     _yfinance_history_cache.pop(k, None)
-                if len(_yfinance_history_cache) >= 64:
+                if len(_yfinance_history_cache) >= 160:
                     _yfinance_history_cache.clear()
             _yfinance_history_cache[cache_key] = (now, hist)
         return hist.copy()
     except Exception as exc:
         logger.warning("yfinance fetch failed for %s: %s", symbol, exc)
         raise
+
+
+_ORIG_FETCH_YFINANCE_HISTORY = _fetch_yfinance_history
+
+
+def _prefetch_live_universe_batch(symbols: List[str]) -> None:
+    """Single-request yf.download prefetch for Render 0.1-vCPU (replaces 32 TLS calls with 1).
+
+    Automatically bypassed whenever `_fetch_yfinance_history` is monkeypatched in unit tests.
+    """
+    if _fetch_yfinance_history is not _ORIG_FETCH_YFINANCE_HISTORY:
+        return
+    if len(symbols) < 2:
+        return
+    now = time.monotonic()
+    needed: List[str] = []
+    with _yfinance_cache_lock:
+        for sym in symbols:
+            su = str(sym).upper()
+            p_req = "1y" if su in (VIX_SYMBOL, VIX3M_SYMBOL, "HYG", "IEF") else "6mo"
+            cached = _yfinance_history_cache.get((su, p_req))
+            if cached is None or (now - cached[0]) >= _YFINANCE_TTL_SECONDS:
+                if su not in needed:
+                    needed.append(su)
+    if len(needed) < 2:
+        return
+    try:
+        import yfinance as yf
+
+        raw = yf.download(
+            needed,
+            period="1y",
+            interval="1d",
+            auto_adjust=True,
+            group_by="ticker",
+            progress=False,
+            threads=False,
+        )
+        if raw is None or raw.empty:
+            return
+        store_ts = time.monotonic()
+        with _yfinance_cache_lock:
+            for su in needed:
+                try:
+                    sub = raw[su] if isinstance(raw.columns, pd.MultiIndex) else raw
+                    sub = sub.dropna(how="all")
+                    if "Close" in sub.columns:
+                        sub = sub.dropna(subset=["Close"])
+                    if sub.empty:
+                        continue
+                    _yfinance_history_cache[(su, "1y")] = (store_ts, sub.copy())
+                    _yfinance_history_cache[(su, "6mo")] = (store_ts, sub.tail(135).copy())
+                except Exception:
+                    continue
+    except Exception as exc:
+        logger.debug("batch yfinance prefetch fallback to per-symbol: %s", exc)
 
 
 def _vix_series_from_fetch() -> pd.Series:
@@ -1520,6 +1576,9 @@ def evaluate_regime_edge(
 
     vix_series = vix_override
     vix3m_series = vix3m_override
+    if data_override is None and len(syms) >= 2:
+        batch_targets = list(dict.fromkeys(list(syms) + ["SPY", VIX_SYMBOL, VIX3M_SYMBOL, "HYG", "IEF"]))
+        _prefetch_live_universe_batch(batch_targets)
     if vix_series is None and not data_override:
         try:
             vix_series = _vix_series_from_fetch()
