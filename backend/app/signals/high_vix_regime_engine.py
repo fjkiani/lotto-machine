@@ -1,8 +1,9 @@
 """
 High-VIX regime edge engine — deterministic, point-in-time evaluator.
 
-Signals validated in Round 3 (artifacts/round3_summary.json); production labels use
-VALIDATED_LEAD_OOS_PENDING — not "proven edge" until prospective OOS confirms.
+Round 3 cards: artifacts/round3_summary.json (VALIDATED_LEAD_OOS_PENDING).
+Round 4 frozen rules: artifacts/round4_summary.json — HISTORICAL_CONDITIONAL_UNPROVEN;
+never labeled PROVEN until independent prospective OOS confirms.
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
@@ -20,9 +21,18 @@ logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _ROUND3_SUMMARY = _REPO_ROOT / "artifacts" / "round3_summary.json"
+_ROUND4_SUMMARY = _REPO_ROOT / "artifacts" / "round4_summary.json"
 
-DEFAULT_SYMBOLS = ("SPY", "QQQ", "IWM")
+DEFAULT_SYMBOLS = ("SPY", "QQQ", "IWM", "DIA", "SMH", "XLF", "XLE", "TLT")
 VIX_SYMBOL = "^VIX"
+VIX3M_SYMBOL = "^VIX3M"
+
+ROUND4_H1_HYPOTHESIS = "H1_Capitulation_Long_1d"
+ROUND4_H3_HYPOTHESIS = "H3_HighVIX_MeanRev_1d"
+ROUND4_EVIDENCE_TIER_H3 = "HISTORICAL_CONDITIONAL_UNPROVEN_HOLM_0071"
+ROUND4_EVIDENCE_TIER_H1 = "HISTORICAL_CONDITIONAL_UNPROVEN_HOLM_0174"
+H3_MEANREV_RET1_LONG_THRESHOLD = -0.015
+H3_MEANREV_RET1_SHORT_EXPLORATORY = 0.010
 
 CAPITULATION_CANDIDATE = "B_matched_long_control"
 MEAN_REVERSION_CANDIDATE = "A_mean_reversion_proxy"
@@ -32,6 +42,7 @@ SIZE_FLOOR = 0.10
 DEFAULT_BASE_SIZE = 0.5
 
 _round3_cache: Optional[Dict[str, Any]] = None
+_round4_cache: Optional[Dict[str, Any]] = None
 
 
 def coerce_round3_feature_returns(features: Dict[str, Any]) -> Dict[str, Any]:
@@ -61,6 +72,79 @@ def _load_round3_summary() -> Dict[str, Any]:
     with _ROUND3_SUMMARY.open(encoding="utf-8") as fh:
         _round3_cache = json.load(fh)
     return _round3_cache
+
+
+def _load_round4_summary() -> Dict[str, Any]:
+    global _round4_cache
+    if _round4_cache is not None:
+        return _round4_cache
+    if not _ROUND4_SUMMARY.is_file():
+        logger.warning("round4_summary.json missing at %s", _ROUND4_SUMMARY)
+        _round4_cache = {}
+        return _round4_cache
+    with _ROUND4_SUMMARY.open(encoding="utf-8") as fh:
+        _round4_cache = json.load(fh)
+    return _round4_cache
+
+
+def round4_empirical_card(hypothesis: str) -> Optional[Dict[str, Any]]:
+    """Pull one Round-4 primary_scores row with honest evidence tier (never PROVEN)."""
+    data = _load_round4_summary()
+    for row in data.get("primary_scores") or []:
+        if row.get("hypothesis") == hypothesis:
+            card = dict(row)
+            card["stress_exp_pct"] = row.get("exp_pct")
+            card["double_stress_exp_pct"] = row.get("double_stress_exp_pct")
+            card["day_jackknife_min_exp_pct"] = row.get("stress_day_jk_min_pct")
+            card["evidence_tier"] = (
+                ROUND4_EVIDENCE_TIER_H3
+                if hypothesis == ROUND4_H3_HYPOTHESIS
+                else ROUND4_EVIDENCE_TIER_H1
+                if hypothesis == ROUND4_H1_HYPOTHESIS
+                else "HISTORICAL_CONDITIONAL_UNPROVEN"
+            )
+            card["round4_source"] = str(_ROUND4_SUMMARY.relative_to(_REPO_ROOT))
+            card["verdict"] = row.get("verdict", "UNPROVEN")
+            return card
+    return None
+
+
+def load_regime_portfolio_payload() -> Dict[str, Any]:
+    """Structured Round-4 portfolio benchmark payload for GET /oracle/regime-portfolio."""
+    data = _load_round4_summary()
+    if not data:
+        return {
+            "error": "round4_summary.json unavailable",
+            "primary_scores": [],
+            "portfolio_scores": [],
+        }
+
+    attestation = (data.get("artifacts") or {}).get("freeze_attestation.json") or {}
+    audit = (data.get("artifacts") or {}).get("independent_audit.json") or {}
+    freeze_sha = attestation.get("freeze_sha256") or audit.get("freeze_sha256")
+
+    return {
+        "schema": data.get("schema", "round4_complete/v1"),
+        "headline": data.get("headline"),
+        "freeze_sha256": freeze_sha,
+        "primary_scores": data.get("primary_scores") or [],
+        "portfolio_scores": data.get("portfolio_scores") or [],
+        "honesty_caveats": {
+            "headline": data.get("headline"),
+            "holdout_reason": audit.get("holdout_reason"),
+            "scope_note": audit.get("scope_note"),
+            "genuinely_untouched_2023_2026_holdout": audit.get(
+                "genuinely_untouched_2023_2026_holdout", False
+            ),
+            "book_conventions": audit.get("book_conventions") or [],
+            "vendor_archive_caveat": (data.get("discovery") or {}).get("vendor_archive_caveat"),
+        },
+        "round4_source": str(_ROUND4_SUMMARY.relative_to(_REPO_ROOT)),
+        "evidence_disclaimer": (
+            "Round-4 hypotheses are UNPROVEN at m=3 Holm; portfolio metrics are "
+            "historical conditional replay — not live P&L or PROVEN edge."
+        ),
+    }
 
 
 def round3_empirical_card(
@@ -140,9 +224,26 @@ def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     return out.sort_index()
 
 
+def _series_lookup_on_or_before(
+    series: Optional[pd.Series], day_key: str
+) -> Tuple[Optional[float], Optional[str]]:
+    if series is None or len(series) == 0:
+        return None, None
+    series = series.sort_index()
+    if day_key in series.index:
+        return float(series.loc[day_key]), day_key
+    idx = series.index.astype(str)
+    past = series[idx <= day_key]
+    if len(past):
+        vix_day = str(past.index[-1])[:10]
+        return float(past.iloc[-1]), vix_day
+    return None, None
+
+
 def compute_point_in_time_features(
     ohlcv: pd.DataFrame,
     vix_close_by_day: Optional[pd.Series] = None,
+    vix3m_close_by_day: Optional[pd.Series] = None,
 ) -> Dict[str, Any]:
     """Last complete bar only — no lookahead."""
     bars = _normalize_ohlcv(ohlcv)
@@ -164,19 +265,13 @@ def compute_point_in_time_features(
     as_of = bars.index[-1]
     day_key = as_of.strftime("%Y-%m-%d") if hasattr(as_of, "strftime") else str(as_of)[:10]
 
-    vix = None
-    vix_day = None
-    if vix_close_by_day is not None and len(vix_close_by_day):
-        series = vix_close_by_day.sort_index()
-        if day_key in series.index:
-            vix = float(series.loc[day_key])
-            vix_day = day_key
-        else:
-            idx = series.index.astype(str)
-            past = series[idx <= day_key]
-            if len(past):
-                vix = float(past.iloc[-1])
-                vix_day = str(past.index[-1])[:10]
+    vix, vix_day = _series_lookup_on_or_before(vix_close_by_day, day_key)
+    vix3m, vix3m_day = _series_lookup_on_or_before(vix3m_close_by_day, day_key)
+    vix_term_ratio: Optional[float] = None
+    vix_backwardation: Optional[bool] = None
+    if vix is not None and vix3m is not None and vix3m > 0:
+        vix_term_ratio = float(vix) / float(vix3m)
+        vix_backwardation = vix_term_ratio > 1.0
 
     regime = classify_regime(vix)
     downtrend = bool(sma20 < sma50 and ret5 < 0)
@@ -193,6 +288,10 @@ def compute_point_in_time_features(
         "volume_ratio": volume_ratio,
         "vix": vix,
         "vix_asof_day": vix_day,
+        "vix3m": vix3m,
+        "vix3m_asof_day": vix3m_day,
+        "vix_term_ratio": vix_term_ratio,
+        "vix_backwardation": vix_backwardation,
         "regime": regime,
         "downtrend": downtrend,
     }
@@ -220,6 +319,17 @@ def _vix_series_from_fetch() -> pd.Series:
     return pd.Series(vix_df["close"].values, index=days)
 
 
+def _vix3m_series_from_fetch() -> Optional[pd.Series]:
+    try:
+        vix3m_df = _fetch_yfinance_history(VIX3M_SYMBOL, period="1y")
+        vix3m_df = _normalize_ohlcv(vix3m_df)
+        days = pd.Series(vix3m_df.index).dt.strftime("%Y-%m-%d").values
+        return pd.Series(vix3m_df["close"].values, index=days)
+    except Exception as exc:
+        logger.warning("^VIX3M unavailable: %s", exc)
+        return None
+
+
 def evaluate_symbol_signals(
     symbol: str,
     features: Dict[str, Any],
@@ -236,41 +346,75 @@ def evaluate_symbol_signals(
     signals: List[Dict[str, Any]] = []
     vetoes: List[Dict[str, Any]] = []
 
+    vix_backwardation = features.get("vix_backwardation")
+    vix3m = features.get("vix3m")
+
     if regime == "HIGH" and vix is not None and vix > 22:
-        if sma20 < sma50 and ret5 < 0 and ret1 < 0:
-            card_1d = round3_empirical_card(CAPITULATION_CANDIDATE, "HIGH", "1d")
+        capitulation_core = (
+            sma20 < sma50 and ret5 is not None and ret5 < 0 and ret1 is not None and ret1 < 0
+        )
+        backwardation_ok = vix_backwardation is True
+        backwardation_unverified = vix3m is None and vix_backwardation is None
+
+        if capitulation_core and (backwardation_ok or backwardation_unverified):
+            card_r4 = round4_empirical_card(ROUND4_H1_HYPOTHESIS)
+            card_1d = card_r4 or round3_empirical_card(CAPITULATION_CANDIDATE, "HIGH", "1d")
             card_5d = round3_empirical_card(CAPITULATION_CANDIDATE, "HIGH", "5d")
+            sig: Dict[str, Any] = {
+                "signal_type": "H1_CAPITULATION_LONG_1D",
+                "legacy_signal_type": "CAPITULATION_SNAPBACK_LONG",
+                "symbol": symbol,
+                "action": "LONG",
+                "hold_horizons_days": [1],
+                "entry_style": "next_open",
+                "conditions": {
+                    "vix_gt": 22,
+                    "vix_backwardation": backwardation_ok,
+                    "sma20_lt_sma50": True,
+                    "ret5_lt": 0,
+                    "ret1_lt": 0,
+                },
+                "empirical_card_1d": card_1d,
+                "empirical_card_5d": card_5d,
+            }
+            if backwardation_unverified:
+                sig["backwardation_unverified"] = True
+                sig["notes"] = ["^VIX3M unavailable — backwardation gate not enforced"]
+            signals.append(sig)
+
+        if ret1 is not None and ret1 <= H3_MEANREV_RET1_LONG_THRESHOLD:
+            card = round4_empirical_card(ROUND4_H3_HYPOTHESIS) or round3_empirical_card(
+                MEAN_REVERSION_CANDIDATE, "HIGH", "1d"
+            )
             signals.append(
                 {
-                    "signal_type": "CAPITULATION_SNAPBACK_LONG",
+                    "signal_type": "H3_HighVIX_MeanRev_1d",
+                    "legacy_signal_type": "HIGH_VIX_MEAN_REVERSION_1D",
                     "symbol": symbol,
                     "action": "LONG",
-                    "hold_horizons_days": [1, 5],
+                    "hold_horizons_days": [1],
                     "entry_style": "next_open",
+                    "frozen_rule": True,
                     "conditions": {
                         "vix_gt": 22,
-                        "sma20_lt_sma50": True,
-                        "ret5_lt": 0,
-                        "ret1_lt": 0,
+                        "ret1_lte": H3_MEANREV_RET1_LONG_THRESHOLD,
                     },
-                    "empirical_card_1d": card_1d,
-                    "empirical_card_5d": card_5d,
+                    "empirical_card_1d": card,
                 }
             )
-
-        if ret1 is not None and abs(ret1) >= 0.01:
-            fade_action = "SHORT" if ret1 > 0 else "LONG"
+        elif ret1 is not None and ret1 >= H3_MEANREV_RET1_SHORT_EXPLORATORY:
             card = round3_empirical_card(MEAN_REVERSION_CANDIDATE, "HIGH", "1d")
             signals.append(
                 {
                     "signal_type": "HIGH_VIX_MEAN_REVERSION_1D",
                     "symbol": symbol,
-                    "action": fade_action,
+                    "action": "SHORT",
                     "hold_horizons_days": [1],
                     "entry_style": "next_open",
+                    "exploratory_unfrozen": True,
                     "conditions": {
                         "vix_gt": 22,
-                        "abs_ret1_gte": 0.01,
+                        "ret1_gte": H3_MEANREV_RET1_SHORT_EXPLORATORY,
                         "fade_prior_move": True,
                     },
                     "empirical_card_1d": card,
@@ -374,17 +518,21 @@ def evaluate_regime_edge(
     symbols: Optional[List[str]] = None,
     data_override: Optional[Dict[str, pd.DataFrame]] = None,
     vix_override: Optional[pd.Series] = None,
+    vix3m_override: Optional[pd.Series] = None,
     include_gemini_decision: bool = False,
 ) -> Dict[str, Any]:
     syms = list(symbols or DEFAULT_SYMBOLS)
     per_symbol: List[Dict[str, Any]] = []
 
     vix_series = vix_override
+    vix3m_series = vix3m_override
     if vix_series is None and not data_override:
         try:
             vix_series = _vix_series_from_fetch()
         except Exception:
             vix_series = None
+    if vix3m_series is None and not data_override:
+        vix3m_series = _vix3m_series_from_fetch()
 
     for sym in syms:
         try:
@@ -392,7 +540,11 @@ def evaluate_regime_edge(
                 ohlcv = data_override[sym]
             else:
                 ohlcv = _fetch_yfinance_history(sym)
-            feats = compute_point_in_time_features(ohlcv, vix_close_by_day=vix_series)
+            feats = compute_point_in_time_features(
+                ohlcv,
+                vix_close_by_day=vix_series,
+                vix3m_close_by_day=vix3m_series,
+            )
             per_symbol.append(evaluate_symbol_signals(sym, feats))
         except Exception as exc:
             per_symbol.append(
@@ -404,14 +556,18 @@ def evaluate_regime_edge(
                 }
             )
 
+    r4 = _load_round4_summary()
     payload = {
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
         "symbols": syms,
+        "default_universe": list(DEFAULT_SYMBOLS),
         "per_symbol": per_symbol,
         "round3_verdict": (_load_round3_summary().get("verdict") or "NO_PROVEN_EDGE"),
+        "round4_headline": r4.get("headline"),
+        "round4_primary_scores": r4.get("primary_scores") or [],
         "prior_claim_correction": (
             "Legacy DP bounce win-rate labels are UNPROVEN_BOUNCE_ARTIFACT; "
-            "use Round-3 mechanical cards for high-VIX regime edges."
+            "Round-4 frozen H1/H3 rules are HISTORICAL_CONDITIONAL_UNPROVEN — not PROVEN edge."
         ),
     }
     payload["gemini_conviction"] = optional_gemini_conviction(payload, include_gemini_decision)
@@ -446,13 +602,20 @@ def vet_proposed_trade(
             }
 
     vix_series = vix_override
+    vix3m_series = None
     if vix_series is None and not data_override:
         try:
             vix_series = _vix_series_from_fetch()
         except Exception:
             vix_series = None
+    if not data_override:
+        vix3m_series = _vix3m_series_from_fetch()
 
-    features = compute_point_in_time_features(ohlcv, vix_close_by_day=vix_series)
+    features = compute_point_in_time_features(
+        ohlcv,
+        vix_close_by_day=vix_series,
+        vix3m_close_by_day=vix3m_series,
+    )
     veto = crash_short_veto(features, proposed_action)
     sizing = apply_triple_kill_sizing(kill_count)
 

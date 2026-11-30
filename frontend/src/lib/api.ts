@@ -392,8 +392,10 @@ export const intradayApi = {
 
 /** High-VIX regime edge + trade veto (Round 3 mechanical engine). */
 export const oracleApi = {
-  getRegimeEdge: (symbols = 'SPY,QQQ,IWM') =>
-    api.get(`/oracle/regime-edge?symbols=${encodeURIComponent(symbols)}`, 30_000),
+  getRegimeEdge: (
+    symbols = 'SPY,QQQ,IWM,DIA,SMH,XLF,XLE,TLT',
+  ) => api.get(`/oracle/regime-edge?symbols=${encodeURIComponent(symbols)}`, 30_000),
+  getRegimePortfolio: () => api.get('/oracle/regime-portfolio', 15_000),
   postRegimeCheck: (body: {
     symbol: string;
     proposed_action: string;

@@ -1150,11 +1150,22 @@ async def oracle_regime_edge(
     """Point-in-time high-VIX regime signals (Round-3 mechanical edges)."""
     from backend.app.signals.high_vix_regime_engine import evaluate_regime_edge
 
-    sym_list = [s.strip().upper() for s in (symbols or "SPY,QQQ,IWM").split(",") if s.strip()]
+    from backend.app.signals.high_vix_regime_engine import DEFAULT_SYMBOLS
+
+    default_csv = ",".join(DEFAULT_SYMBOLS)
+    sym_list = [s.strip().upper() for s in (symbols or default_csv).split(",") if s.strip()]
     return evaluate_regime_edge(
         symbols=sym_list,
         include_gemini_decision=include_gemini_decision,
     )
+
+
+@router.get("/oracle/regime-portfolio")
+async def oracle_regime_portfolio():
+    """Round-4 $100k 3-slot portfolio benchmarks (hydrated from artifacts/round4_summary.json)."""
+    from backend.app.signals.high_vix_regime_engine import load_regime_portfolio_payload
+
+    return load_regime_portfolio_payload()
 
 
 @router.post("/oracle/regime-check")
