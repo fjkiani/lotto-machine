@@ -397,6 +397,28 @@ def _confidence_is_master(confidence: float) -> bool:
     return c >= 7.5
 
 
+_SMOKE_ORACLE_TOKENS = (
+    "smoke",
+    "strawberry",
+    "pytest",
+    "test-slug",
+    "dummy-slug",
+    "align-lat-smoke",
+    "sync-pkg-analyze",
+    "analyze-mode-decide",
+)
+
+
+def is_smoke_or_test_oracle_signal(slug: Optional[str], title: Optional[str]) -> bool:
+    """Reject smoke/test harness Oracle calls from polluting live canonical feed."""
+    s = (slug or "").strip().lower()
+    t = (title or "").strip().lower()
+    if s in ("", "unknown"):
+        return True
+    combined = f"{s} {t}"
+    return any(tok in combined for tok in _SMOKE_ORACLE_TOKENS)
+
+
 def persist_oracle_signal(
     *,
     slug: Optional[str],
@@ -406,8 +428,12 @@ def persist_oracle_signal(
     risk_level: Optional[str],
     strategy: Optional[Dict[str, Any]],
     kill_chain_snapshot: Optional[Any],
+    symbol: Optional[str] = None,
+    allow_smoke: bool = False,
 ) -> None:
     global _ORACLE_SIGNAL_BUMP
+    if not allow_smoke and is_smoke_or_test_oracle_signal(slug, title):
+        return
     init_canonical_db()
     kc_score = None
     kc_verdict = None
@@ -418,8 +444,10 @@ def persist_oracle_signal(
         except Exception:
             pass
     slug = slug or "unknown"
+    sym_clean = (symbol or "SPY").strip().upper() or "SPY"
     payload = {
         "slug": slug,
+        "symbol": sym_clean,
         "title": title,
         "action": action,
         "confidence": confidence,
@@ -509,6 +537,10 @@ def load_recent_oracle_signals(max_age_hours: float = 4.0) -> List[Dict[str, Any
         except json.JSONDecodeError:
             payload = {}
         slug = str(d.get("slug") or payload.get("slug") or "unknown")
+        title_val = d.get("title") or payload.get("title")
+        if is_smoke_or_test_oracle_signal(slug, str(title_val or "")):
+            continue
+        sym_val = str(payload.get("symbol") or "SPY").strip().upper() or "SPY"
         conf = float(d.get("confidence") or 0)
         conf_display = int(round(conf)) if conf > 10 else int(round(conf * 10))
         created = str(d.get("created_at") or "")
@@ -517,14 +549,14 @@ def load_recent_oracle_signals(max_age_hours: float = 4.0) -> List[Dict[str, Any
         out.append(
             {
                 "id": f"oracle_{slug}_{day}",
-                "symbol": "SPY",
+                "symbol": sym_val,
                 "source": "ORACLE",
                 "is_master": master,
                 "is_primary": master,
                 "action": (d.get("action") or payload.get("action") or "WATCH"),
                 "confidence": conf_display,
                 "confidence_raw": conf,
-                "title": d.get("title") or payload.get("title"),
+                "title": title_val,
                 "slug": slug,
                 "kill_chain_verdict": d.get("kill_chain_verdict")
                 or payload.get("kill_chain_verdict"),

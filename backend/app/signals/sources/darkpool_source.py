@@ -452,32 +452,13 @@ def _leaderboard_single_name(client) -> Optional[str]:
     return None
 
 
-def fetch_darkpool_universe(regime_tier: int = 1, core_only: bool = False) -> List[dict]:
+def fetch_darkpool_universe(regime_tier: int = 1) -> List[dict]:
     """
     SPY + QQQ + IWM, plus up to 5 non-index leaderboard outliers
     (accumulation SV% < 43 and heavy short SV% > 56).
 
-    core_only=True fetches SPY and QQQ in parallel and skips IWM plus outliers.
-    The signals feed uses that path. The full universe stays available for probes.
-
     When SPY itself is PAYWALL_FALLBACK, skip the rest — they share the Pro gate.
     """
-    if core_only:
-        from concurrent.futures import ThreadPoolExecutor
-
-        def _one(sym: str) -> List[dict]:
-            try:
-                return fetch_darkpool_signals(symbol=sym, regime_tier=regime_tier)
-            except Exception as exc:
-                logger.warning("universe core fetch failed for %s: %s", sym, exc)
-                return []
-
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            spy_sigs, qqq_sigs = list(pool.map(_one, ["SPY", "QQQ"]))
-        if spy_sigs and spy_sigs[0].get("data_freshness") == "PAYWALL_FALLBACK":
-            return list(spy_sigs)
-        return list(spy_sigs or []) + list(qqq_sigs or [])
-
     out: List[dict] = []
     spy_sigs = fetch_darkpool_signals(symbol="SPY", regime_tier=regime_tier)
     out.extend(spy_sigs)

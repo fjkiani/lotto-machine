@@ -3,6 +3,7 @@
 
 Main entry point for the backend API with Savage LLM Agent integration.
 """
+from __future__ import annotations
 
 import os
 import logging
@@ -125,32 +126,10 @@ async def kill_chain_monitor():
         layer_3 = kc.get("layer_3", {})
         position = kc.get("position", {})
 
-        # Get spy_price from multiple sources with fallback chain
-        spy_price = kc.get("layer_4", {}).get("value", 0) or position.get("entry_price", 0)
-        if spy_price == 0:
-            # Fallback: try layer_2 (GEX has spot_price in signal data)
-            layer_2_data = kc.get("layer_2", {})
-            if layer_2_data.get("raw_value"):
-                # layer_2 has spot in the signals
-                for sig in kc.get("signals", []):
-                    if sig.get("source") == "GEX" and sig.get("data", {}).get("spot"):
-                        spy_price = sig["data"]["spot"]
-                        break
-        if spy_price == 0:
-            # Fallback: fetch live from yfinance
-            try:
-                import yfinance as yf
-                ticker = yf.Ticker("SPY")
-                hist = ticker.history(period="1d", interval="1m")
-                if hist is not None and not hist.empty:
-                    spy_price = round(float(hist["Close"].iloc[-1]), 2)
-            except Exception as e:
-                logging.getLogger(__name__).warning(f"yfinance fallback failed: {e}")
-
         current_state = {
             "timestamp": kc.get("timestamp", ""),
             "type": "CHECK",
-            "spy_price": spy_price,
+            "spy_price": kc.get("layer_4", {}).get("value", 0) or position.get("entry_price", 0),
             # Real layer values
             "cot_specs_net": layer_1.get("value", 0),
             "layer_1_triggered": layer_1.get("triggered", False),
@@ -485,10 +464,7 @@ async def _staggered_thread_launcher():
 
 # ── Alpha Graph result cache (populated by background loop) ──
 _alpha_graph_cache: dict = {}  # symbol → {verdict, confidence, thesis, ...}
-_last_kill_shots_result: dict = {}  # cached for autonomous snapshot loop and /kill-shots-live
-_last_kill_shots_at: float = 0.0
-_kill_shots_running: bool = False
-_KILL_SHOTS_TTL_SEC = 120.0
+_last_kill_shots_result: dict = {}  # cached for autonomous snapshot loop
 
 
 def _compute_regime(layers: dict, kill_chain_result: dict | None) -> str:
@@ -736,17 +712,10 @@ async def list_models():
     """Diagnostic: show which OpenRouter models are assigned to which roles."""
     try:
         from backend.app.graph.openrouter_client import MODEL_REGISTRY, OPENROUTER_API_KEY as _OR_KEY
-        from backend.app.graph.llm_client import active_provider, provider_configured, resolve_model
         return {
             "openrouter_configured": bool(_OR_KEY),
-            "llm_provider": active_provider(),
-            "provider_configured": provider_configured(),
-            "resolved_model": resolve_model(None),
-            "gemini_mid": resolve_model(provider="gemini", tier="mid"),
-            "gemini_top": resolve_model(provider="gemini", tier="top"),
             "model_registry": MODEL_REGISTRY,
             "openrouter": bool(os.getenv("OPENROUTER_API_KEY")),
-            "gemini": bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")),
             "timestamp": datetime.now().isoformat(),
         }
     except Exception as e:
@@ -1001,48 +970,9 @@ async def morning_brief_generate():
 @app.get("/kill-shots-live")
 async def kill_shots_live():
     """
-    Pulse bar and Signal Chain read this on every page.
-    A fresh payload is returned immediately. A cold compute runs off the event
-    loop so it cannot freeze /signals and the rest of the terminal.
+    LIVE Kill Shots Divergence Score — Modular
+    Orchestrates the 5 core scorers (Brain, COT, GEX, Fed/DP, Combined).
     """
-    import threading
-    import time as _time
-    global _kill_shots_running
-    now = _time.time()
-    fresh = bool(
-        _last_kill_shots_result
-        and _last_kill_shots_at
-        and (now - _last_kill_shots_at) < _KILL_SHOTS_TTL_SEC
-    )
-    if fresh:
-        return _last_kill_shots_result
-    if not _kill_shots_running:
-        _kill_shots_running = True
-
-        def _bg() -> None:
-            global _kill_shots_running
-            try:
-                _compute_kill_shots_payload()
-            except Exception as exc:
-                logger.error("kill-shots background compute failed: %s", exc)
-            finally:
-                _kill_shots_running = False
-
-        threading.Thread(target=_bg, name="kill-shots-live", daemon=True).start()
-    if _last_kill_shots_result:
-        return _last_kill_shots_result
-    return {
-        "warming": True,
-        "verdict": None,
-        "reconciled_verdict": None,
-        "layers": {},
-    }
-
-
-def _compute_kill_shots_payload():
-    """Heavy scorer fan-out. Never call this on the request thread."""
-    import time as _time
-    global _last_kill_shots_result, _last_kill_shots_at
     try:
         score = 0
         layers = {}
@@ -1063,13 +993,6 @@ def _compute_kill_shots_payload():
         from backend.app.signals.sentiment_scorer import SentimentScorer
         from backend.app.signals.signal_schema import SignalResult
         from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
-
-        class _Pool(ThreadPoolExecutor):
-            """Do not wait for timed-out scorer threads. shutdown(wait=True) was freezing the API."""
-
-            def __exit__(self, exc_type, exc, tb):
-                self.shutdown(wait=False, cancel_futures=True)
-                return False
 
         SCORER_TIMEOUT = 8  # seconds — per scorer
 
@@ -1100,7 +1023,7 @@ def _compute_kill_shots_payload():
         # Evaluate — all 5 scorers in parallel (max 8s each)
         # FED_DP and COMBINED have soft dependencies but can run with defaults
         # and be re-evaluated if needed — the data they need is in layers after aggregation
-        with _Pool(max_workers=10) as _par_pool:
+        with ThreadPoolExecutor(max_workers=10) as _par_pool:
             _brain_fut    = _par_pool.submit(lambda: _safe_eval("BRAIN", lambda: BrainScorer().evaluate()))
             _cot_fut      = _par_pool.submit(lambda: _safe_eval("COT", lambda: CotScorer().evaluate(symbol="ES")))
             _gex_fut      = _par_pool.submit(lambda: _safe_eval("GEX", lambda: GexScorer().evaluate(cot_boost=0)))
@@ -1180,7 +1103,7 @@ def _compute_kill_shots_payload():
             _sg = _SG(cache_ttl=300)
             return _sg.get_option_walls("SPY")
 
-        with _Pool(max_workers=5) as _ep:
+        with _EnrichPool(max_workers=5) as _ep:
             _axlfi_f  = _ep.submit(_fetch_axlfi_walls)
             _fed_f    = _ep.submit(_fetch_fed_calendar)
             _spot_f   = _ep.submit(_fetch_spy_spot)
@@ -1448,9 +1371,9 @@ def _compute_kill_shots_payload():
             'regime': regime,
             'timestamp': now_iso,
         }
-        # Cache for autonomous snapshot loop and the next pulse-bar poll
+        # Cache for autonomous snapshot loop
+        global _last_kill_shots_result
         _last_kill_shots_result = result_payload
-        _last_kill_shots_at = _time.time()
         return result_payload
     except Exception as e:
         logger.error(f"Kill Shots Live Error: {e}")

@@ -26,6 +26,8 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 CIRCUIT_BREAKER_STATE_FILE = "/tmp/risk_manager_circuit_breaker.json"
+# Live guardian path — tests monkeypatch this so offline suites ignore stale /tmp snaps.
+INTRADAY_SNAPSHOT_PATH = "/tmp/intraday_snapshot.json"
 REGIME_VETO_TYPES = frozenset({"CRASH_SHORT_VETO", "H2_SHORT_RIP_KILLED_ROUND4"})
 DEFENSIVE_DURATION_SYMBOLS = frozenset({"TLT", "IEF", "SHY", "BIL"})
 C059_MACRO_CASCADE_VETO_REASON = (
@@ -357,21 +359,24 @@ class RiskManager:
         if self.circuit_breaker_triggered:
             return False, "Circuit breaker triggered - trading halted"
         
-        # ── Gate circuit breaker check (reads intraday snapshot) ──
-        try:
-            import json as _json, os as _os
-            _snap_path = "/tmp/intraday_snapshot.json"
-            if _os.path.exists(_snap_path):
-                with open(_snap_path) as _f:
-                    _snap = _json.load(_f)
-                if _snap.get("circuit_breaker_active"):
-                    _reason = _snap.get("circuit_breaker_reason", "Gate circuit breaker active")
-                    return False, f"Gate circuit breaker: {_reason}"
-                if _snap.get("market_open") and not _snap.get("thesis_valid", True):
-                    _reason = _snap.get("thesis_invalidation_reason", "Thesis invalid")
-                    return False, f"Thesis invalid: {_reason}"
-        except Exception:
-            pass  # Don't block on snapshot read failure
+        # ── Gate circuit breaker / live thesis (reads intraday snapshot) ──
+        # PIT / historical replay with regime_context must NOT consult live
+        # SPY put-wall thesis — that snapshot is today's guardian state and
+        # would poison crisis-day allows (e.g. TLT LONG on 2020-03-16).
+        if not regime_context:
+            try:
+                _snap_path = INTRADAY_SNAPSHOT_PATH
+                if os.path.exists(_snap_path):
+                    with open(_snap_path) as _f:
+                        _snap = json.load(_f)
+                    if _snap.get("circuit_breaker_active"):
+                        _reason = _snap.get("circuit_breaker_reason", "Gate circuit breaker active")
+                        return False, f"Gate circuit breaker: {_reason}"
+                    if _snap.get("market_open") and not _snap.get("thesis_valid", True):
+                        _reason = _snap.get("thesis_invalidation_reason", "Thesis invalid")
+                        return False, f"Thesis invalid: {_reason}"
+            except Exception:
+                pass  # Don't block on snapshot read failure
         
         # Daily drawdown check (limit is positive magnitude, PnL is signed)
         if self.daily_pnl_pct <= -self.limits.max_daily_drawdown_pct:

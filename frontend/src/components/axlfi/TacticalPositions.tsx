@@ -178,7 +178,3 @@ export function TacticalPositions({ dashboard, themes, consensus, signals }: Tac
             <div className="text-xs text-text-muted py-2">No 13F consensus data</div>
           )}
         </div>
-      </div>
-    </AXLFICard>
-  );
-}

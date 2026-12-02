@@ -14,7 +14,9 @@ from fastapi import APIRouter, HTTPException
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/gate", tags=["Gate"])
 
-DATA_DIR = Path(__file__).resolve().parent.parent.parent.parent / "data"
+# backend/app/api/v1/gate.py → parents[4] = repo root
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+DATA_DIR = _REPO_ROOT / "data"
 
 # Stale data cutoff: data older than 24 hours is considered stale
 STALE_HOURS = 24
@@ -64,7 +66,8 @@ async def get_gate_health(n: int = 20):
     """
     try:
         import sys
-        sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent.parent))
+        if str(_REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(_REPO_ROOT))
         from live_monitoring.orchestrator.gate_outcome_tracker import GateOutcomeTracker
         tracker = GateOutcomeTracker()
         health = tracker.get_health(n=n)
@@ -108,10 +111,16 @@ async def get_blocked_today():
 
 
 @router.get("/outcomes")
-async def get_outcomes(n: int = 20):
-    """Last N gate outcomes."""
+async def get_outcomes(n: int = 20, date: str = None):
+    """Last N gate outcomes, optionally filtered by YYYY-MM-DD."""
     outcomes = _read_json(DATA_DIR / "gate_outcomes.json")
-    return outcomes[-n:] if len(outcomes) > n else outcomes
+    if date:
+        d_clean = date.strip()
+        outcomes = [
+            o for o in outcomes
+            if str(o.get("timestamp") or o.get("date") or "").startswith(d_clean)
+        ]
+    return outcomes[-n:] if (n > 0 and len(outcomes) > n) else outcomes
 
 
 @router.get("/brief")

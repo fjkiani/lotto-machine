@@ -290,20 +290,21 @@ class SignalGenerator:
                 logger.warning(f"🚨 FED DIVERGENCE: Dovish tone but ghost town Dark Pools ({dp_vol:,.0f})")
                 divergence_score += 7
 
-        # 2.7 Hidden Conviction Layer (Fed Officials Brain)
-        try:
-            brain_manager = _get_brain_manager_sg()  # 🔥 OOM FIX: singleton
-            brain_report = brain_manager.get_report()
-            
-            if brain_report:
-                boost = brain_report.get("divergence_boost", 0)
-                if boost != 0:
-                    divergence_score += boost
-                    for reason in brain_report.get("reasons", []):
-                        logger.warning(f"🧠 BRAIN: {reason}")
-                        
-        except Exception as e:
-            logger.debug(f"Hidden conviction layer skipped: {e}")
+        # 2.7 Hidden Conviction Layer (Fed Officials Brain) — skip live web crawl in historical PIT replay
+        if not getattr(inst_context, "_historical_pit_replay", False):
+            try:
+                brain_manager = _get_brain_manager_sg()  # 🔥 OOM FIX: singleton
+                brain_report = brain_manager.get_report()
+                
+                if brain_report:
+                    boost = brain_report.get("divergence_boost", 0)
+                    if boost != 0:
+                        divergence_score += boost
+                        for reason in brain_report.get("reasons", []):
+                            logger.warning(f"🧠 BRAIN: {reason}")
+                            
+            except Exception as e:
+                logger.debug(f"Hidden conviction layer skipped: {e}")
 
         # 2.8 COT Extreme Divergence — Regime Indicator
         # Backtest: specs < -100K + comms > +50K → 72.9% 1-month win rate (N=48, p=0.053)

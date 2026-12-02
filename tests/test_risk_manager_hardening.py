@@ -9,6 +9,15 @@ import pytest
 from live_monitoring.core.risk_manager import Position, RiskLimits, RiskManager
 
 
+@pytest.fixture(autouse=True)
+def _isolate_live_intraday_snapshot(monkeypatch, tmp_path):
+    """Offline-deterministic: never consult stale /tmp/intraday_snapshot.json."""
+    monkeypatch.setattr(
+        "live_monitoring.core.risk_manager.INTRADAY_SNAPSHOT_PATH",
+        str(tmp_path / "no_live_intraday_snapshot.json"),
+    )
+
+
 @dataclass
 class _LotteryOptionSignal:
     strike: float

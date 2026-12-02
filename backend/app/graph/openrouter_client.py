@@ -11,7 +11,8 @@ Grok still uses the xAI chat completions API. Call sites keep passing messages.
 A per-call provider override and optional Gemini tier are forwarded to
 llm_client.complete_chat.
 
-Working model: baidu/ernie-5.5-flash-preview:free
+Preferred free model: baidu/ernie-5.5-flash-preview:free
+complete_chat rotates OPENROUTER_FREE_MODELS on 429/empty/5xx.
 A legacy nvidia/nemotron-3-super-120b-a12b:free id is remapped there by resolve_model.
 """
 import os
@@ -22,7 +23,7 @@ import time
 import re
 from typing import Optional, Dict, Any
 
-from backend.app.graph.llm_client import OPENROUTER_MODEL
+from backend.app.graph.llm_client import OPENROUTER_MODEL, OPENROUTER_FREE_MODELS
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,9 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 # Legacy id. llm_client.resolve_model remaps this exact string to OPENROUTER_MODEL.
 NEMOTRON_MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
+
+# Re-export pool for callers that import from this module.
+FREE_MODEL_POOL = OPENROUTER_FREE_MODELS
 
 # Model role registry — OpenRouter fallback ids; Gemini routes by ROLE_TIER_REGISTRY.
 MODEL_REGISTRY = {

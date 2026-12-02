@@ -29,7 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 STATE_PATH = REPO_ROOT / "artifacts" / "workforce_state.json"
 
 SANDBAG_PATTERNS = [
-    (re.compile(r"\b(\d+)\s+skipped\b", re.I), "SKIPPED_TESTS_THEATER"),
+    (re.compile(r"\b([1-9]\d*)\s+skipped\b", re.I), "SKIPPED_TESTS_THEATER"),
     (re.compile(r"\bshould be fine\b|\bprobably works\b|\bbasically ready\b", re.I), "SOFT_ASSUME_HEDGE"),
     (re.compile(r"\b89\.77%\b|\b89\.8%\b", re.I), "LEGACY_BOUNCE_ARTIFACT_CITED"),
     (re.compile(r"\bsynthetic\b.*\btrades\b|\bmock\b.*\breturns\b", re.I), "SYNTHETIC_DATA_SLOP"),

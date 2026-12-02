@@ -275,20 +275,38 @@ class StockgridClient:
                     return body
         return None
 
+    _PLAYWRIGHT_BROWSER_OK: Optional[bool] = None
+
     def _browser_get(self, path: str, params: dict = None) -> Optional[dict]:
         """
         Optional Playwright capture for Pro-gated dark-pool routes.
-        Returns None if Playwright unavailable or capture fails.
+        Returns None immediately if Playwright/Chromium is unavailable or called inside an asyncio loop.
         """
+        if StockgridClient._PLAYWRIGHT_BROWSER_OK is False:
+            return None
+        try:
+            import asyncio
+            asyncio.get_running_loop()
+            # sync_playwright() raises Error inside a running asyncio event loop
+            return None
+        except RuntimeError:
+            pass
         try:
             from playwright.sync_api import sync_playwright
         except Exception:
+            StockgridClient._PLAYWRIGHT_BROWSER_OK = False
             return None
 
         query = f"?{urlencode(params)}" if params else ""
         full = f"{self.BASE}{path}{query}"
         try:
             with sync_playwright() as p:
+                exec_path = getattr(p.chromium, "executable_path", None)
+                if exec_path and not os.path.exists(exec_path):
+                    StockgridClient._PLAYWRIGHT_BROWSER_OK = False
+                    logger.info("Playwright Chromium binary missing — disabling browser fallback")
+                    return None
+                StockgridClient._PLAYWRIGHT_BROWSER_OK = True
                 browser = p.chromium.launch(headless=True)
                 context = browser.new_context(user_agent=self.HEADERS["User-Agent"])
                 page = context.new_page()
@@ -378,11 +396,9 @@ class StockgridClient:
                         if "pro" in str(detail).lower():
                             saw_paywall = True
                     except Exception:
-                        pass
-                    logger.warning(f"⚠️ {path}: status=403 (attempt {attempt+1})")
-                    # Pro paywall will not clear on retry — fall through to cache immediately
-                    if saw_paywall:
-                        break
+                        detail = ""
+                    logger.info(f"🔒 {path}: HTTP 403 ({detail or 'Pro wall'}) — skipping retries")
+                    break
                 elif "html" in ct:
                     logger.warning(f"⚠️ {path}: HTML shell (legacy route dead) attempt {attempt+1}")
                     break
@@ -571,6 +587,8 @@ class StockgridClient:
         if "option_walls" in data and isinstance(data.get("option_walls"), dict):
             return data
 
+        spot = float(data.get("spot") or 0.0)
+        strikes = data.get("strikes") or []
         expiries = data.get("expiries") or []
         option_walls: Dict[str, dict] = {}
         for exp in expiries:
@@ -578,13 +596,42 @@ class StockgridClient:
                 continue
             d = exp.get("d") or exp.get("date")
             walls = exp.get("walls") or {}
-            call_walls = walls.get("call_walls") or [0, 0, 0]
-            put_walls = walls.get("put_walls") or [0, 0, 0]
-            # pad
+            raw_call_walls = [float(x or 0) for x in (walls.get("call_walls") or [])]
+            raw_put_walls = [float(x or 0) for x in (walls.get("put_walls") or [])]
+            calls_arr = walls.get("calls") or []
+            puts_arr = walls.get("puts") or []
+
+            # AXLFI raw call_walls / put_walls include deep-ITM strikes (e.g. call_wall=724 < spot=732.92,
+            # or put_wall=740 > spot=732.92). Derive true overhead resistance (>= spot) and downside
+            # support (<= spot) from the full strike distribution when spot & strikes are available.
+            call_walls: List[float] = []
+            put_walls: List[float] = []
+            if spot > 0 and strikes and len(strikes) == len(calls_arr) == len(puts_arr):
+                otm_calls = sorted(
+                    [(float(c_oi or 0), float(s)) for s, c_oi in zip(strikes, calls_arr) if float(s) >= spot and float(c_oi or 0) > 0],
+                    reverse=True,
+                )
+                otm_puts = sorted(
+                    [(abs(float(p_oi or 0)), float(s)) for s, p_oi in zip(strikes, puts_arr) if float(s) <= spot and abs(float(p_oi or 0)) > 0],
+                    reverse=True,
+                )
+                call_walls = [s for _, s in otm_calls[:3]]
+                put_walls = [s for _, s in otm_puts[:3]]
+
+            if not call_walls:
+                call_walls = [w for w in raw_call_walls if spot <= 0 or w >= spot] or list(raw_call_walls)
+            if not put_walls:
+                put_walls = [w for w in raw_put_walls if spot <= 0 or w <= spot] or list(raw_put_walls)
+
             while len(call_walls) < 3:
-                call_walls.append(0)
+                call_walls.append(0.0)
             while len(put_walls) < 3:
-                put_walls.append(0)
+                put_walls.append(0.0)
+
+            # Final non-inversion guarantee when both walls exist
+            if call_walls[0] > 0 and put_walls[0] > 0 and put_walls[0] > call_walls[0]:
+                call_walls[0], put_walls[0] = max(call_walls[0], put_walls[0]), min(call_walls[0], put_walls[0])
+
             option_walls[str(d)] = {
                 "call_wall": float(call_walls[0] or 0),
                 "call_wall_2": float(call_walls[1] or 0),
@@ -592,6 +639,8 @@ class StockgridClient:
                 "put_wall": float(put_walls[0] or 0),
                 "put_wall_2": float(put_walls[1] or 0),
                 "put_wall_3": float(put_walls[2] or 0),
+                "raw_call_walls": raw_call_walls[:3],
+                "raw_put_walls": raw_put_walls[:3],
                 "poc": float(walls.get("peak") or call_walls[0] or 0),
                 "call_total": walls.get("call_total"),
                 "put_total": walls.get("put_total"),

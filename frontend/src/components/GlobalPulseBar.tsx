@@ -36,10 +36,8 @@ export function GlobalPulseBar() {
         const quotes: Record<string, Quote> = {};
 
         const quotePromises = symbols.map(async (symbol) => {
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 4000);
           try {
-            const res = await fetch(`${API_URL}/market/${symbol}/quote`, { signal: ctrl.signal });
+            const res = await fetch(`${API_URL}/market/${symbol}/quote`);
             if (res.ok) {
               const json = await res.json();
               const price = Number(json.price ?? json.regularMarketPrice ?? 0);
@@ -47,32 +45,14 @@ export function GlobalPulseBar() {
               if (price > 0) quotes[symbol] = { price, change_pct: chg };
             }
           } catch { /* non-fatal */ }
-          finally { clearTimeout(timer); }
         });
 
-        await Promise.all(quotePromises);
-        if (!mounted) return;
-        setPulse(prev => ({ ...prev, quotes: { ...quotes } }));
-        setLoading(false);
-
-        const quick = async (url: string, ms: number) => {
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), ms);
-          try {
-            const r = await fetch(url, { signal: ctrl.signal });
-            return r.ok ? r.json() : null;
-          } catch {
-            return null;
-          } finally {
-            clearTimeout(timer);
-          }
-        };
-
         const [regRes, fwRes, kcRes, sigRes] = await Promise.all([
-          quick(`${API_URL}/axlfi/regime/state`, 4000),
-          quick(`${API_URL}/economic/fedwatch`, 4000),
-          quick(`${API_BASE}/kill-shots-live`, 4000),
-          quick(`${API_URL}/signals`, 8000),
+          fetch(`${API_URL}/axlfi/regime/state`).then(r => r.ok ? r.json() : null).catch(() => null),
+          fetch(`${API_URL}/economic/fedwatch`).then(r => r.ok ? r.json() : null).catch(() => null),
+          fetch(`${API_BASE}/kill-shots-live`).then(r => r.ok ? r.json() : null).catch(() => null),
+          fetch(`${API_URL}/signals`).then(r => r.ok ? r.json() : null).catch(() => null),
+          ...quotePromises,
         ]);
 
         if (!mounted) return;
@@ -94,16 +74,16 @@ export function GlobalPulseBar() {
           }
         }
 
-        setPulse(prev => ({
+        setPulse({
           quotes,
-          regimeLabel: regRes?.current?.label ?? prev.regimeLabel,
-          regimeLevel: regRes?.current?.level ?? prev.regimeLevel,
-          fomcLabel: nextMtg?.label ?? prev.fomcLabel,
-          fomcMove: fomcMove ?? prev.fomcMove,
-          fomcHawkish: nextMtg ? fomcHawkish : prev.fomcHawkish,
-          kcVerdict: kcRes?.reconciled_verdict || kcRes?.verdict || prev.kcVerdict,
-          signalCount: typeof sigRes?.count === 'number' ? sigRes.count : prev.signalCount,
-        }));
+          regimeLabel: regRes?.current?.label,
+          regimeLevel: regRes?.current?.level,
+          fomcLabel: nextMtg?.label,
+          fomcMove,
+          fomcHawkish,
+          kcVerdict: kcRes?.reconciled_verdict || kcRes?.verdict,
+          signalCount: typeof sigRes?.count === 'number' ? sigRes.count : undefined,
+        });
       } finally {
         if (mounted) setLoading(false);
       }

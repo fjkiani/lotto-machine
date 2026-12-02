@@ -27,9 +27,11 @@ class SessionReplayer:
         # Instantiate SignalGenerator strictly for the kill shot hook
         self.signal_generator = SignalGenerator(use_narrative=True)
         
-    def replay_session(self, date_str: str) -> Dict[str, Any]:
+    def replay_session(self, date_str: str, fast_pit: bool = False) -> Dict[str, Any]:
         """
         Replays the given date bar-by-bar over all active detectors.
+        When fast_pit=True (used by HTTP /signals/replay?date=...), uses stored PIT context
+        instead of launching live RSS/Diffbot/Tavily/Cohere web crawls.
         """
         print(f"\n{'='*60}")
         print(f"🔄 SESSION REPLAY: {date_str}")
@@ -38,15 +40,16 @@ class SessionReplayer:
         
         # 1. Load context
         dp_snap = self.context_provider.get_dp_snapshot(date_str)
-        # We actively synthesize the narrative here instead of failing silently on an empty JSON
-        from live_monitoring.enrichment.narrative_engine import run_narrative_engine
-        try:
-            print("\n🧠 SYNTHESIZING LIVE NARRATIVE FOR SESSION REPLAY...")
-            # We enforce run_narrative_engine to spit out the actual dict
-            narrative = run_narrative_engine(self.symbols[0], date_str, verbose=False)
-        except Exception as e:
-            print(f"  ❌ Narrative Engine failed: {e}")
+        if fast_pit:
             narrative = self.context_provider.get_narrative_context(date_str)
+        else:
+            from live_monitoring.enrichment.narrative_engine import run_narrative_engine
+            try:
+                print("\n🧠 SYNTHESIZING LIVE NARRATIVE FOR SESSION REPLAY...")
+                narrative = run_narrative_engine(self.symbols[0], date_str, verbose=False)
+            except Exception as e:
+                print(f"  ❌ Narrative Engine failed: {e}")
+                narrative = self.context_provider.get_narrative_context(date_str)
             
         market_ctx = self.market_provider.get_market_context(date_str)
         
@@ -55,10 +58,13 @@ class SessionReplayer:
         print(f"  Narrative: {narrative.get('direction', 'UNKNOWN')} | Conviction: {narrative.get('conviction', 'LOW')}")
         print(f"  Dark Pool Alerts (09:00): {dp_snap.get('alerts', 0)}")
         
+        all_raw_signals = []
+        all_raw_trades = []
         all_signals = []
         all_trades = []
+        vetoed_signals = []
         
-        # Build InstitutionalContext from our mock context for the kill shots
+        # Build InstitutionalContext from context snapshot for the kill shots
         inst_context = InstitutionalContext(
             symbol="",
             date=date_str,
@@ -74,16 +80,23 @@ class SessionReplayer:
             max_pain=0.0,
             put_call_ratio=1.0,
             total_option_oi=0,
-            institutional_buying_pressure=0.5, # Default mock
+            institutional_buying_pressure=0.5,
             squeeze_potential=0.5,
-            gamma_pressure=market_ctx.get("gex_proxy", 0.5), # From our mock
+            gamma_pressure=market_ctx.get("gex_proxy", 0.5),
         )
-        if narrative.get("thesis"):
-            # Attach narrative to context so kill shots can score divergence
+        setattr(inst_context, "_historical_pit_replay", True)
+        raw_divergences = narrative.get("divergences")
+        if isinstance(raw_divergences, list) and raw_divergences:
             inst_context.narrative = type('NarrativeMock', (), {
                 'thesis': narrative.get('thesis', ''),
                 'conviction': narrative.get('conviction', 'NONE'),
-                'divergences': [{'severity': 'HIGH'}] if narrative.get('conviction') == 'HIGH' else [] # Mock divergence for backtest testing
+                'divergences': raw_divergences,
+            })
+        elif narrative.get("conviction") == "HIGH" and narrative.get("thesis"):
+            inst_context.narrative = type('NarrativeMock', (), {
+                'thesis': narrative.get('thesis', ''),
+                'conviction': 'HIGH',
+                'divergences': [{'severity': 'HIGH'}],
             })
         
         # 2. Replay loop over symbols
@@ -99,16 +112,38 @@ class SessionReplayer:
             # 3. Bar-by-bar evaluation 
             for name, detector in self.registry.get_all().items():
                 try:
-                    # Some detectors expect exactly these kwargs, some don't.
                     signals = detector.detect_signals(symbol, data)
+                    for sig in signals:
+                        setattr(sig, "_detector_name", name)
+                    all_raw_signals.extend(signals)
+
+                    # Simulate raw detector trades (unfiltered bar-by-bar ground truth)
+                    for sig in signals:
+                        r_idx = _find_bar_idx(data, sig.timestamp)
+                        if r_idx is not None:
+                            r_trade = detector.simulate_trade(sig, data, r_idx)
+                            setattr(r_trade, "_detector_name", name)
+                            all_raw_trades.append(r_trade)
                     
-                    # RUN ALPHA'S KILL SHOTS
-                    # This applies the Trap Matrix Danger Zones and Narrative Divergence rules
+                    # RUN ALPHA'S KILL SHOTS per-signal using PIT entry_price (NO end-of-day lookahead!)
                     inst_context.symbol = symbol
-                    current_price = data['Close'].iloc[-1] if not data.empty else 0
-                    valid_signals = self.signal_generator._apply_holistic_kill_shots(
-                        symbol, current_price, inst_context, signals
-                    )
+                    valid_signals = []
+                    for sig in signals:
+                        pit_price = float(sig.entry_price) if getattr(sig, "entry_price", 0) else float(data["Close"].iloc[0])
+                        passed = self.signal_generator._apply_holistic_kill_shots(
+                            symbol, pit_price, inst_context, [sig]
+                        )
+                        if passed:
+                            valid_signals.extend(passed)
+                        else:
+                            vetoed_signals.append({
+                                "symbol": sig.symbol,
+                                "detector": name,
+                                "signal_type": getattr(sig, "signal_type", name),
+                                "direction": sig.direction,
+                                "timestamp": sig.timestamp.isoformat() if hasattr(sig.timestamp, "isoformat") else str(sig.timestamp),
+                                "entry_price": round(float(sig.entry_price), 2),
+                            })
                     
                     all_signals.extend(valid_signals)
                     
@@ -117,14 +152,15 @@ class SessionReplayer:
                         entry_idx = _find_bar_idx(data, signal.timestamp)
                         if entry_idx is not None:
                             trade = detector.simulate_trade(signal, data, entry_idx)
+                            setattr(trade, "_detector_name", name)
                             
                             # Attach Narrative context AND Divergence to the trade for reporting
-                            if hasattr(inst_context, 'narrative'):
+                            if hasattr(inst_context, 'narrative') and inst_context.narrative is not None:
                                 trade._narrative_thesis = inst_context.narrative.thesis
                                 trade._narrative_conviction = inst_context.narrative.conviction
                             else:
-                                trade._narrative_thesis = "No narrative available."
-                                trade._narrative_conviction = "NONE"
+                                trade._narrative_thesis = narrative.get("thesis") or "No narrative available."
+                                trade._narrative_conviction = narrative.get("conviction") or "NONE"
                                 
                             trade._divergence_score = getattr(signal, 'divergence_score', 0)
                             trade._is_paper_trade = getattr(signal, 'is_paper_trade', False)
@@ -142,8 +178,23 @@ class SessionReplayer:
         net_pnl = sum([t.pnl_pct for t in all_trades])
         donation_usd = wallet.record(date_str, net_pnl, len(all_trades))
                     
-        # 4. Compile results structure identical to DailyBacktestResult
-        return self._compile_daily_results(date_str, market_ctx, all_signals, all_trades, donation_usd)
+        # 4. Compile results structure identical to DailyBacktestResult + raw bar-by-bar audit
+        compiled = self._compile_daily_results(date_str, market_ctx, all_signals, all_trades, donation_usd)
+        raw_wins = len([t for t in all_raw_trades if t.outcome == "WIN"])
+        raw_losses = len([t for t in all_raw_trades if t.outcome == "LOSS"])
+        compiled["raw_detector_summary"] = {
+            "raw_signals_count": len(all_raw_signals),
+            "raw_trades_count": len(all_raw_trades),
+            "raw_wins": raw_wins,
+            "raw_losses": raw_losses,
+            "raw_win_rate": round((raw_wins / (raw_wins + raw_losses) * 100), 1) if (raw_wins + raw_losses) > 0 else 0.0,
+            "raw_total_pnl": round(sum(t.pnl_pct for t in all_raw_trades), 2),
+            "vetoed_by_kill_shots_count": len(vetoed_signals),
+            "vetoed_signals": vetoed_signals[:50],
+            "loaded_detectors": list(self.registry.get_all().keys()),
+            "skipped_detectors": dict(self.registry._failed_loads),
+        }
+        return compiled
         
     def _compile_daily_results(self, date_str: str, market_ctx: Dict, signals: List[Signal], trades: List[TradeResult], donation_usd: float = 0.0) -> Dict[str, Any]:
         """
@@ -167,10 +218,13 @@ class SessionReplayer:
             "trades": [
                 {
                     "symbol": t.signal.symbol,
+                    "detector": getattr(t, "_detector_name", getattr(t.signal, "_detector_name", "unknown")),
+                    "signal_type": getattr(t.signal, "signal_type", "unknown"),
+                    "timestamp": t.signal.timestamp.isoformat() if hasattr(t.signal.timestamp, "isoformat") else str(t.signal.timestamp),
                     "direction": t.signal.direction,
-                    "entry_price": t.signal.entry_price,
-                    "exit_price": t.exit_price,
-                    "pnl_pct": t.pnl_pct,
+                    "entry_price": round(float(t.signal.entry_price), 2),
+                    "exit_price": round(float(t.exit_price), 2),
+                    "pnl_pct": round(float(t.pnl_pct), 2),
                     "outcome": t.outcome,
                     "narrative_conviction": getattr(t, '_narrative_conviction', 'NONE'),
                     "narrative_thesis": getattr(t, '_narrative_thesis', ''),

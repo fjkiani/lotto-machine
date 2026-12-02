@@ -21,10 +21,11 @@ class DetectorRegistry:
         self._detectors: Dict[str, BaseDetector] = {}
         self._failed_loads: Dict[str, str] = {}
         
-    def load_all(self):
+    def load_all(self, historical_pit_only: bool = True):
         """
-        Hardcodes the known working detectors for now to ensure stability,
-        but initializes them in a safe, isolated manner.
+        Loads isolated 1m bar-by-bar Signal Detectors.
+        When historical_pit_only=True (default for SessionReplayer), live-only snapshot
+        detectors (RapidAPIOptionsDetector) are skipped to prevent lookahead leakage and 429 stalls.
         """
         # 1. CORE MOMENTUM SIGNALS
         try:
@@ -40,11 +41,16 @@ class DetectorRegistry:
             self._failed_loads["gap"] = str(e)
 
         # 2. OPTIONS & FLOW
-        try:
-            from backtesting.simulation.rapidapi_options_detector import RapidAPIOptionsDetector
-            self._register("options_flow", RapidAPIOptionsDetector())
-        except Exception as e:
-            self._failed_loads["options_flow"] = str(e)
+        if historical_pit_only:
+            self._failed_loads["options_flow"] = (
+                "Skipped in historical PIT replay (RapidAPIOptionsDetector queries live-only snapshot, not historical 1m bars)"
+            )
+        else:
+            try:
+                from backtesting.simulation.rapidapi_options_detector import RapidAPIOptionsDetector
+                self._register("options_flow", RapidAPIOptionsDetector())
+            except Exception as e:
+                self._failed_loads["options_flow"] = str(e)
 
         # 3. EXPLOITATION SIGNALS
         # These previously required ChartExchange which is dead. Providing safe fallbacks or omitting.
@@ -60,6 +66,11 @@ class DetectorRegistry:
         self._failed_loads["chartexchange_group"] = "API confirmed dead (403). Detectors disabled."
 
     def _register(self, key: str, instance: BaseDetector):
+        if not (hasattr(instance, "detect_signals") and callable(getattr(instance, "detect_signals", None))):
+            self._failed_loads[key] = (
+                f"{type(instance).__name__} does not implement BaseDetector.detect_signals(symbol, data)"
+            )
+            return
         self._detectors[key] = instance
         
     def get_all(self) -> Dict[str, BaseDetector]:

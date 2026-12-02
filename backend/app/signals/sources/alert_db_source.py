@@ -143,7 +143,8 @@ def fetch_alert_db_signals(
             alert_type = r.get("alert_type", "")
             alert_symbol = r.get("symbol") or "SPY"
 
-            if symbol and alert_symbol != symbol:
+            primary_symbol = (str(alert_symbol).split(",")[0].strip().upper() or "SPY")
+            if symbol and primary_symbol != symbol.upper() and alert_symbol != symbol:
                 continue
 
             # DarkPoolTrend rows are audit-trail writes from darkpool_source.
@@ -151,7 +152,7 @@ def fetch_alert_db_signals(
             if str(alert_type).lower() in ("darkpool_trend", "dark_pool_trend"):
                 continue
 
-            description = str(r.get("description", ""))
+            description = str(r.get("description") or r.get("content") or "")
             action, confidence = classify_alert(alert_type, description)
 
             if action is None:
@@ -160,9 +161,9 @@ def fetch_alert_db_signals(
             if master_only and (confidence or 0) < 75:
                 continue
 
-            entry_price = get_live_price(alert_symbol)
+            entry_price = get_live_price(primary_symbol)
             if entry_price <= 0:
-                logger.warning(f"Could not get live price for {alert_symbol} — skipping signal")
+                logger.warning(f"Could not get live price for {primary_symbol} (raw={alert_symbol}) — skipping signal")
                 continue
 
             levels = _build_levels(action, entry_price)

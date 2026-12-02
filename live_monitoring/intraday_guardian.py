@@ -172,8 +172,14 @@ class IntradayGuardian:
         spy_price = self._get_spy_price()
         snapshot["spy_price"] = spy_price
 
-        # ── Step 2-4: Option Walls ──
+        # ── Step 2-4: Option Walls (with non-inversion sanity guard) ──
         call_wall, put_wall, poc = self._get_walls()
+        walls_inverted = bool(call_wall > 0 and put_wall > 0 and put_wall > call_wall)
+        if walls_inverted:
+            logger.warning(
+                f"🛡️ Guardian detected inverted option walls (call_wall={call_wall}, put_wall={put_wall}) — swapping to prevent false breach"
+            )
+            call_wall, put_wall = max(call_wall, put_wall), min(call_wall, put_wall)
         snapshot["spy_call_wall"] = call_wall
         snapshot["spy_put_wall"] = put_wall
         snapshot["spy_poc"] = poc
