@@ -16,6 +16,7 @@ from . import take_trade as _take_trade  # noqa: F401
 from . import killchain as _killchain  # noqa: F401
 from . import economic as _economic  # noqa: F401
 from . import replay as _replay  # noqa: F401
+from . import deliberate as _deliberate  # noqa: F401
 # LAST: path param /signals/{signal_id} must not shadow static /signals/* routes above
 from . import by_id as _by_id  # noqa: F401
 

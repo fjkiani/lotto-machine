@@ -1,7 +1,7 @@
 """Oracle /oracle/analyze ZO JSON drill-down."""
 import json
 import logging
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from fastapi import Request
 
@@ -33,6 +33,20 @@ from .decide import (
 
 logger = logging.getLogger(__name__)
 
+def _pkg(name: str, default: Any = None):
+    """Call-time lookup on the oracle package so package-level monkeypatches win."""
+    import sys
+
+    mod = sys.modules.get(__package__ or "backend.app.api.v1.oracle")
+    if mod is None:
+        import importlib
+
+        mod = importlib.import_module("backend.app.api.v1.oracle")
+    if hasattr(mod, name):
+        return getattr(mod, name)
+    return globals().get(name, default)
+
+
 async def _zo_analyze(req: OracleRequest, effective: str, tier: str, persist: bool = True) -> dict:
     """ZO Kill-Chain JSON drill-down. Gemini mid (+ Gemma Google backup via complete_chat); then OpenRouter/Grok."""
     import asyncio
@@ -52,14 +66,16 @@ async def _zo_analyze(req: OracleRequest, effective: str, tier: str, persist: bo
             provider_order.append(p)
     # Skip Google when billing-dead OR when env default is OpenRouter (unless request
     # explicitly pinned provider=gemini via effective).
-    if google_billing_dead() or (active_provider() == "openrouter" and effective != "gemini"):
+    if _pkg("google_billing_dead", google_billing_dead)() or (
+        _pkg("active_provider", active_provider)() == "openrouter" and effective != "gemini"
+    ):
         provider_order = [p for p in provider_order if p != "gemini"]
 
     last_err = "No content."
     for provider in provider_order:
-        if not provider_configured(provider):
+        if not _pkg("provider_configured", provider_configured)(provider):
             continue
-        if provider == "gemini" and google_billing_dead():
+        if provider == "gemini" and _pkg("google_billing_dead", google_billing_dead)():
             last_err = "Google billing-dead tripwire — skipped Gemini/Gemma"
             continue
         try:
@@ -127,11 +143,19 @@ async def _zo_analyze(req: OracleRequest, effective: str, tier: str, persist: bo
             logger.warning("ZO analyze provider=%s failed: %s", provider, exc)
             continue
 
-    return {
-        "analysis": json.dumps({"audit": f"ORACLE_UPLINK_FAILURE: {last_err}"}),
-        "error": True,
-        **_llm_fields(),
-    }
+    # All providers unavailable or failed — honest decide-spine fallback (regime + graph gated).
+    decision = run_decide_with_fallback(
+        _decision_fixture_from_oracle(req), provider=effective, tier=tier
+    )
+    return _decision_response(
+        decision,
+        req.symbol,
+        _kill_count_from_request(req),
+        title=req.title,
+        slug=req.slug,
+        kill_chain_snapshot=req.kill_chain_snapshot,
+        persist=persist,
+    )
 
 
 @router.post("/oracle/analyze")
@@ -143,7 +167,7 @@ async def oracle_analyze(req: OracleRequest, request: Request):
     provider=gemini|openrouter|grok. Gemini mid is the default for analyze.
     """
     chosen = (request.query_params.get("provider") or req.provider or "").strip() or None
-    effective = active_provider(chosen)
+    effective = _pkg("active_provider", active_provider)(chosen)
     mode = (request.query_params.get("mode") or req.mode or "analyze").strip().lower()
     tier = (
         request.query_params.get("tier")
@@ -156,7 +180,7 @@ async def oracle_analyze(req: OracleRequest, request: Request):
     if mode in ("decide", "decision"):
         import asyncio
 
-        if not any(provider_configured(p) for p in (effective, "gemini", "openrouter", "grok")):
+        if not any(_pkg("provider_configured", provider_configured)(p) for p in (effective, "gemini", "openrouter", "grok")):
             return {
                 "analysis": f"ORACLE_UPLINK_FAILURE: {effective} API key not configured on server.",
                 "error": True,
@@ -182,7 +206,7 @@ async def oracle_analyze(req: OracleRequest, request: Request):
             persist=persist_flag,
         )
 
-    if not any(provider_configured(p) for p in ("gemini", "openrouter", "grok")):
+    if not any(_pkg("provider_configured", provider_configured)(p) for p in ("gemini", "openrouter", "grok")):
         return {
             "analysis": json.dumps(
                 {"audit": "ORACLE_UPLINK_FAILURE: no LLM API key configured on server."}

@@ -20,6 +20,40 @@ from .common import _apply_regime_gate_to_oracle_response
 
 logger = logging.getLogger(__name__)
 
+def _pkg(name: str, default: Any = None) -> Any:
+    """Call-time lookup on the oracle package so package-level monkeypatches win."""
+    import sys
+
+    mod = sys.modules.get(__package__ or "backend.app.api.v1.oracle")
+    if mod is None:
+        import importlib
+
+        mod = importlib.import_module("backend.app.api.v1.oracle")
+    if hasattr(mod, name):
+        return getattr(mod, name)
+    return globals().get(name, default)
+
+
+def _graph_gate_directional(candidate: Dict[str, Any]) -> Dict[str, Any]:
+    """Run a directional candidate through the brutal deliberation graph (fail-closed)."""
+    from backend.app.graph.signal_deliberation import deliberate_signal_before_fire
+
+    try:
+        gated = deliberate_signal_before_fire(candidate, allow_llm=False)
+        return dict(gated.get("graph_deliberation") or {})
+    except Exception as exc:
+        logger.error("brutal graph gate failure; fail-closed: %s", exc)
+        return {
+            "final_verdict": "KILLED_BY_GRAPH",
+            "final_action": "WATCH",
+            "kill_reasons": ["GATE_EXCEPTION_FAIL_CLOSED"],
+            "audit_trail": [{"node": "gate_exception", "error": str(exc)[:200]}],
+            "quant_ev_gate": {},
+            "rounds_executed": 0,
+            "summary_sentence": f"Gate exception fail-closed: {exc}",
+        }
+
+
 def _decision_fixture_from_oracle(req: OracleRequest) -> dict:
     """Build a buy/sell fixture from request fields only — never invents WATCH/below."""
     return _build_decision_fixture(
@@ -112,6 +146,23 @@ def _persist_zo_payload(req: OracleRequest, parsed: dict) -> None:
         action = (req.action or parsed.get("action") or "").strip() or None
         if not slug and not action:
             return
+        # Brutal graph gate BEFORE persist — no unvetted directional row lands in oracle_signals.
+        if action in ("LONG", "SHORT"):
+            gd = _graph_gate_directional(
+                {
+                    "id": slug or f"zo-{(req.symbol or 'SPY').upper()}",
+                    "symbol": (req.symbol or "SPY").upper(),
+                    "action": action,
+                    "confidence": conf_f,
+                    "source": "Oracle",
+                }
+            )
+            verdict = gd.get("final_verdict")
+            if verdict == "KILLED_BY_GRAPH":
+                logger.info("zo payload KILLED by brutal graph: %s", gd.get("kill_reasons"))
+                return
+            if verdict == "DOWNGRADE_WATCH":
+                action = "WATCH"
         from backend.app.signals.canonical_state import persist_oracle_signal
 
         strat = parsed.get("strategy")
@@ -152,6 +203,23 @@ def _persist_decision_signal(
     # Decide API often returns 0–1; ZO/signals master uses 0–100 when >10.
     if conf_f <= 1.0:
         conf_f = conf_f * 100.0
+    # Brutal graph gate BEFORE persist — no unvetted directional row lands in oracle_signals.
+    if action in ("LONG", "SHORT"):
+        gd = _graph_gate_directional(
+            {
+                "id": (slug or f"decide-{(symbol or 'SPY').upper()}").strip(),
+                "symbol": (symbol or "SPY").upper(),
+                "action": action,
+                "confidence": conf_f,
+                "source": "Oracle",
+            }
+        )
+        verdict = gd.get("final_verdict")
+        if verdict == "KILLED_BY_GRAPH":
+            logger.info("decide signal KILLED by brutal graph: %s", gd.get("kill_reasons"))
+            return
+        if verdict == "DOWNGRADE_WATCH":
+            action = "WATCH"
     try:
         from backend.app.signals.canonical_state import persist_oracle_signal
 
@@ -221,11 +289,11 @@ def run_decide_with_fallback(
     """Gemini decide_buy_sell first when requested; on 402/error cascade to OpenRouter free pool."""
     from backend.app.graph.llm_client import google_billing_dead
 
-    chosen = active_provider(provider or "gemini")
+    chosen = _pkg("active_provider", active_provider)(provider or "gemini")
     chosen_tier = (tier or "cascade").strip() or "cascade"
 
-    if chosen == "gemini" and provider_configured("gemini") and not google_billing_dead():
-        decision = decide_buy_sell(fixture, chosen_tier, "gemini")
+    if chosen == "gemini" and _pkg("provider_configured", provider_configured)("gemini") and not google_billing_dead():
+        decision = _pkg("decide_buy_sell", decide_buy_sell)(fixture, chosen_tier, "gemini")
         if not decision.get("error") and decision.get("action") in ("LONG", "SHORT", "WATCH"):
             return decision
         logger.warning(
@@ -233,7 +301,7 @@ def run_decide_with_fallback(
             decision.get("status"),
             str(decision.get("error") or "")[:160],
         )
-        if provider_configured("openrouter"):
+        if _pkg("provider_configured", provider_configured)("openrouter"):
             fb = _chat_decide(fixture, "openrouter", "mid")
             if not fb.get("error"):
                 fb["gemini_error"] = decision.get("error")
@@ -241,13 +309,13 @@ def run_decide_with_fallback(
                 return fb
             return fb
         return decision
-    if chosen == "gemini" and google_billing_dead() and provider_configured("openrouter"):
+    if chosen == "gemini" and google_billing_dead() and _pkg("provider_configured", provider_configured)("openrouter"):
         fb = _chat_decide(fixture, "openrouter", "mid")
         fb["gemini_error"] = "Google billing-dead tripwire — skipped Gemini decide"
         fb["gemini_status"] = 402
         return fb
 
-    if not provider_configured(chosen):
+    if not _pkg("provider_configured", provider_configured)(chosen):
         return {
             "action": "",
             "sentence": "",
@@ -302,17 +370,52 @@ def _decision_response(
         "status": decision.get("status"),
         "upstream_error": decision.get("error"),
     }
-    if persist and ok:
+    # Regime gate FIRST (existing contract preserved), then brutal graph gate, then persist.
+    resp = _apply_regime_gate_to_oracle_response(
+        resp, (req_symbol or "SPY").upper(), action, kill_count
+    )
+    effective_action = str(resp.get("action") or action or "").upper()
+    graph_deliberation = None
+    if ok and effective_action in ("LONG", "SHORT"):
+        conf_val = decision.get("confidence")
+        try:
+            conf_f = float(conf_val) if conf_val is not None else 0.0
+        except (TypeError, ValueError):
+            conf_f = 0.0
+        if 0.0 < conf_f <= 1.0:
+            conf_f *= 100.0
+        graph_deliberation = _graph_gate_directional(
+            {
+                "id": slug or f"decide-{(req_symbol or 'SPY').upper()}",
+                "symbol": (req_symbol or "SPY").upper(),
+                "action": effective_action,
+                "confidence": conf_f,
+                "source": "Oracle",
+            }
+        )
+        verdict = graph_deliberation.get("final_verdict")
+        if verdict == "KILLED_BY_GRAPH":
+            resp["action"] = "WATCH"
+            if isinstance(resp.get("decision"), dict):
+                resp["decision"]["action"] = "WATCH"
+            resp["vetoed_by_brutal_graph"] = True
+            effective_action = "KILLED"
+        elif verdict == "DOWNGRADE_WATCH":
+            resp["action"] = "WATCH"
+            if isinstance(resp.get("decision"), dict):
+                resp["decision"]["action"] = "WATCH"
+            effective_action = "WATCH"
+    if graph_deliberation is not None:
+        resp["graph_deliberation"] = graph_deliberation
+    if persist and ok and effective_action in ("LONG", "SHORT", "WATCH"):
         _persist_decision_signal(
             symbol=req_symbol,
             title=title,
             slug=slug,
-            decision=decision,
+            decision={**decision, "action": effective_action},
             kill_chain_snapshot=kill_chain_snapshot,
         )
-    return _apply_regime_gate_to_oracle_response(
-        resp, (req_symbol or "SPY").upper(), action, kill_count
-    )
+    return resp
 
 
 @router.post("/oracle/decide")
@@ -326,7 +429,7 @@ async def oracle_decide(req: DecideRequest, request: Request):
 
     chosen = (request.query_params.get("provider") or req.provider or "gemini").strip() or "gemini"
     tier = (request.query_params.get("tier") or req.tier or "cascade").strip() or "cascade"
-    if not any(provider_configured(p) for p in (chosen, "gemini", "openrouter", "grok")):
+    if not any(_pkg("provider_configured", provider_configured)(p) for p in (chosen, "gemini", "openrouter", "grok")):
         return {
             "error": True,
             "mode": "decide",

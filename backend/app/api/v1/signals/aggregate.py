@@ -3,7 +3,7 @@ import logging
 import os
 import time
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, HTTPException, Query
 
@@ -21,6 +21,8 @@ from backend.app.signals.sources.synthesis_source import (
     fetch_synthesis_master,
     prepend_synthesis,
 )
+
+from backend.app.graph.signal_deliberation import gate_signals_through_brutal_graph
 
 from .router import router
 from .common import (
@@ -202,19 +204,46 @@ def get_signals(
 
         # ONE Signal Brain row on top (always when synthesis succeeded — even on master_only).
         all_signals = prepend_synthesis(all_signals, synth_row if isinstance(synth_row, dict) else None)
+
+        # ── Brutal LangGraph pre-fire deliberation gate (fail-closed) ────
+        # No directional or is_master=True signal may pass without surviving
+        # the cyclic adversarial deliberation graph.
+        graph_gate_summary: Dict[str, Any] = {}
+        try:
+            all_signals, graph_gate_summary = gate_signals_through_brutal_graph(
+                all_signals,
+                allow_llm=bool(os.getenv("SIGNAL_GRAPH_ALLOW_LLM", "").lower() in ("1", "true")),
+                drop_killed=True,
+            )
+        except Exception as gate_exc:
+            logger.error(f"brutal graph gate failure; fail-closed downgrade: {gate_exc}", exc_info=True)
+            graph_gate_summary = {"fail_closed": True, "gate_error": str(gate_exc)[:200]}
+            for s in all_signals:
+                if str(s.get("action") or "").upper() in ("LONG", "SHORT"):
+                    s["action"] = "WATCH"
+                    s["is_master"] = False
+                    s["is_primary"] = False
+
         master_count = sum(1 for s in all_signals if s.get("is_master"))
 
+        # Post-gate SignalBrain row (a vetoed SHORT SPY now reports WATCH / is_master False)
+        post_gate_synth = next(
+            (s for s in all_signals if str(s.get("source") or "") == "SignalBrain"), None
+        )
         result = {
             "signals": all_signals,
             "count": len(all_signals),
             "master_count": master_count,
             "regime_tier": regime_tier,
             "synthesis": {
-                "present": bool(all_signals and all_signals[0].get("source") == "SignalBrain"),
-                "action": all_signals[0].get("action") if all_signals and all_signals[0].get("source") == "SignalBrain" else None,
-                "confidence": all_signals[0].get("confidence") if all_signals and all_signals[0].get("source") == "SignalBrain" else None,
-                "symbol": all_signals[0].get("symbol") if all_signals and all_signals[0].get("source") == "SignalBrain" else None,
+                "present": post_gate_synth is not None,
+                "action": post_gate_synth.get("action") if post_gate_synth else None,
+                "confidence": post_gate_synth.get("confidence") if post_gate_synth else None,
+                "symbol": post_gate_synth.get("symbol") if post_gate_synth else None,
+                "is_master": bool(post_gate_synth.get("is_master")) if post_gate_synth else False,
+                "graph_deliberation": post_gate_synth.get("graph_deliberation") if post_gate_synth else None,
             },
+            "graph_deliberation_summary": graph_gate_summary,
             "timestamp": datetime.utcnow().isoformat(),
         }
         _finalize_signals_payload(result)

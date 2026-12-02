@@ -9,7 +9,7 @@ DP bounce win-rate labels (legacy 89.8% claims) are UNPROVEN_BOUNCE_ARTIFACT —
 """
 
 from dataclasses import dataclass
-from typing import Optional, List, Union
+from typing import Any, Optional, List, Union
 from datetime import datetime
 import logging
 import sys
@@ -117,6 +117,8 @@ class SignalGenerator:
         self.use_lottery_mode = use_lottery_mode
         self.lottery_threshold = lottery_confidence_threshold
         self.use_narrative = use_narrative and NARRATIVE_AVAILABLE
+        # Brutal LangGraph pre-fire deliberation gate (fail-closed)
+        self.use_langgraph_gate: bool = True
         self.narrative_cache = {}  # Cache narrative by (symbol, date)
         
         # Initialize trap matrix orchestrator
@@ -235,12 +237,86 @@ class SignalGenerator:
             # STEP 5: Apply master filters
             filtered_signals = self._apply_master_filters(risk_adjusted_signals)
 
+            # STEP 6: Brutal LangGraph pre-fire deliberation gate
+            filtered_signals = self._gate_live_signals_with_langgraph(
+                filtered_signals, context=inst_context
+            )
+
             return filtered_signals
             
         except Exception as e:
             logger.error(f"Error generating signals: {e}")
             return []
             
+    def _gate_live_signals_with_langgraph(self, signals: List, context: Any = None) -> List:
+        """Run directional LiveSignals through the cyclic deliberation graph (fail-closed)."""
+        if not getattr(self, "use_langgraph_gate", True) or not signals:
+            return signals
+        try:
+            from backend.app.graph.signal_deliberation import deliberate_signal_before_fire
+        except Exception as exc:
+            logger.error("langgraph gate unavailable; fail-closed downgrade: %s", exc)
+            for sig in signals:
+                act = getattr(getattr(sig, "action", None), "name", str(getattr(sig, "action", "")))
+                if str(act).upper() in ("BUY", "SELL", "LONG", "SHORT"):
+                    sig.is_master_signal = False
+                    sig.is_actionable = False
+                    sig.warnings = list(getattr(sig, "warnings", []) or []) + [
+                        "GRAPH_GATE_UNAVAILABLE_FAIL_CLOSED"
+                    ]
+            return signals
+
+        survivors: List = []
+        for sig in signals:
+            raw_action = getattr(sig, "action", None)
+            act = getattr(raw_action, "name", str(raw_action)) if raw_action is not None else ""
+            mapped = {"BUY": "LONG", "SELL": "SHORT"}.get(str(act).upper(), str(act).upper())
+            is_master = bool(getattr(sig, "is_master_signal", False))
+            if mapped not in ("LONG", "SHORT") and not is_master:
+                survivors.append(sig)
+                continue
+            try:
+                conf = float(getattr(sig, "confidence", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                conf = 0.0
+            if 0.0 < conf <= 1.0:
+                conf *= 100.0
+            sym = str(getattr(sig, "symbol", "") or "").upper()
+            candidate = {
+                "id": f"live-{sym or 'UNKNOWN'}-{mapped.lower()}",
+                "symbol": sym,
+                "action": mapped,
+                "confidence": conf,
+                "entry_price": getattr(sig, "entry_price", None),
+                "stop_price": getattr(sig, "stop_price", None),
+                "target_price": getattr(sig, "target_price", None),
+                "source": type(sig).__name__,
+            }
+            try:
+                gated = deliberate_signal_before_fire(candidate, allow_llm=False)
+            except Exception as exc:
+                logger.error("brutal graph gate failure; fail-closed: %s", exc)
+                sig.is_master_signal = False
+                sig.is_actionable = False
+                sig.warnings = list(getattr(sig, "warnings", []) or []) + [
+                    "GRAPH_GATE_EXCEPTION_FAIL_CLOSED"
+                ]
+                survivors.append(sig)
+                continue
+            gd = gated.get("graph_deliberation") or {}
+            verdict = gd.get("final_verdict")
+            if verdict == "KILLED_BY_GRAPH":
+                logger.info("live signal KILLED by brutal graph: %s", gd.get("kill_reasons"))
+                continue
+            if verdict == "DOWNGRADE_WATCH" or str(gated.get("action") or "").upper() == "WATCH":
+                sig.is_master_signal = False
+                sig.is_actionable = False
+                summary = gd.get("summary_sentence") or "downgraded by brutal graph deliberation"
+                sig.warnings = list(getattr(sig, "warnings", []) or []) + [summary]
+                sig.rationale = f"{getattr(sig, 'rationale', '')} | {summary}".strip(" |")
+            survivors.append(sig)
+        return survivors
+
     def _apply_holistic_kill_shots(self, symbol: str, current_price: float, inst_context: InstitutionalContext, signals: List) -> List:
         """Apply Trap Matrix vetoes and Narrative divergence rules (Alpha's Kill Shots)."""
         valid_signals = []
