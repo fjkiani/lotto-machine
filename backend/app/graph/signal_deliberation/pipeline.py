@@ -163,6 +163,8 @@ def gate_signals_through_brutal_graph(
     max_rounds: int = 2,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """Gate every directional / master signal; return survivors + summary counts."""
+    from backend.app.graph.signal_deliberation.pit_context_node import _hydrate_pit_context
+
     surviving: List[Dict[str, Any]] = []
     counts: Dict[str, Any] = {
         "total_in": len(signals),
@@ -173,15 +175,24 @@ def gate_signals_through_brutal_graph(
         "passthrough": 0,
         "kill_reasons": [],
     }
+    # When the caller did not supply pit_context, hydrate once per symbol for the batch.
+    symbol_pit_cache: Dict[str, Dict[str, Any]] = {}
+    batch_hydrate = pit_context is None and len(signals or []) > 1
     for signal in signals or []:
         if not _is_directional_or_master(signal):
             surviving.append(signal)
             counts["passthrough"] += 1
             continue
         counts["gated"] += 1
+        local_pit = pit_context
+        if batch_hydrate:
+            sym = str(signal.get("symbol") or "").upper()
+            if sym not in symbol_pit_cache:
+                symbol_pit_cache[sym] = _hydrate_pit_context(signal)
+            local_pit = dict(symbol_pit_cache[sym])
         try:
             gated = deliberate_signal_before_fire(
-                signal, pit_context=pit_context, allow_llm=allow_llm, max_rounds=max_rounds
+                signal, pit_context=local_pit, allow_llm=allow_llm, max_rounds=max_rounds
             )
         except Exception as exc:
             # Fail closed: on gate malfunction the candidate may never pass ungated.

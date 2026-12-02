@@ -1,4 +1,6 @@
 """Oracle /oracle/analyze ZO JSON drill-down."""
+from __future__ import annotations
+
 import json
 import logging
 from typing import Any, List, Optional

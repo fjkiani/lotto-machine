@@ -1,7 +1,9 @@
 """Oracle decide spine + honest fixture builder."""
+from __future__ import annotations
+
 import json
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from fastapi import Request
 
@@ -20,6 +22,7 @@ from .common import _apply_regime_gate_to_oracle_response
 
 logger = logging.getLogger(__name__)
 
+
 def _pkg(name: str, default: Any = None) -> Any:
     """Call-time lookup on the oracle package so package-level monkeypatches win."""
     import sys
@@ -34,12 +37,92 @@ def _pkg(name: str, default: Any = None) -> Any:
     return globals().get(name, default)
 
 
-def _graph_gate_directional(candidate: Dict[str, Any]) -> Dict[str, Any]:
+def _first_float(*values: Any) -> Optional[float]:
+    for value in values:
+        if value is None:
+            continue
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _extract_bracket_levels(
+    parsed: Optional[Dict[str, Any]] = None,
+    strategy: Optional[Dict[str, Any]] = None,
+) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+    """Pull entry/stop/target from ZO JSON and/or nested strategy block."""
+    parsed = parsed if isinstance(parsed, dict) else {}
+    strategy = strategy if isinstance(strategy, dict) else {}
+    entry = _first_float(
+        parsed.get("entry_price"),
+        parsed.get("entry"),
+        strategy.get("entry_price"),
+        strategy.get("entry"),
+    )
+    stop = _first_float(
+        parsed.get("stop_price"),
+        parsed.get("stop_loss"),
+        parsed.get("stop"),
+        strategy.get("stop_price"),
+        strategy.get("stop_loss"),
+        strategy.get("stop"),
+    )
+    target = _first_float(
+        parsed.get("target_price"),
+        parsed.get("take_profit"),
+        parsed.get("target"),
+        strategy.get("target_price"),
+        strategy.get("take_profit"),
+        strategy.get("target"),
+    )
+    return entry, stop, target
+
+
+def _pit_context_from_kill_chain(kill_chain_snapshot: Any) -> Dict[str, Any]:
+    """Normalize kill-chain snapshot (dict or model) into pit_context fields."""
+    if kill_chain_snapshot is None:
+        return {}
+    if hasattr(kill_chain_snapshot, "model_dump"):
+        raw = kill_chain_snapshot.model_dump()
+    elif isinstance(kill_chain_snapshot, dict):
+        raw = dict(kill_chain_snapshot)
+    else:
+        return {}
+    out: Dict[str, Any] = {}
+    spot = _first_float(raw.get("spot_price"), raw.get("spy_spot"), raw.get("current_price"))
+    if spot is not None:
+        out["spot_price"] = spot
+    for key in (
+        "call_wall",
+        "put_wall",
+        "gex_regime",
+        "vix",
+        "wall_status",
+        "c059_macro_gate_pass",
+        "ret1_pct",
+        "kill_chain_confluence",
+    ):
+        if raw.get(key) is not None:
+            out[key] = raw[key]
+    if raw.get("confluence") is not None and "kill_chain_confluence" not in out:
+        out["kill_chain_confluence"] = raw["confluence"]
+    return out
+
+
+def _graph_gate_directional(
+    candidate: Dict[str, Any],
+    *,
+    pit_context: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """Run a directional candidate through the brutal deliberation graph (fail-closed)."""
     from backend.app.graph.signal_deliberation import deliberate_signal_before_fire
 
     try:
-        gated = deliberate_signal_before_fire(candidate, allow_llm=False)
+        gated = deliberate_signal_before_fire(
+            candidate, pit_context=pit_context or None, allow_llm=False
+        )
         return dict(gated.get("graph_deliberation") or {})
     except Exception as exc:
         logger.error("brutal graph gate failure; fail-closed: %s", exc)
@@ -146,17 +229,23 @@ def _persist_zo_payload(req: OracleRequest, parsed: dict) -> None:
         action = (req.action or parsed.get("action") or "").strip() or None
         if not slug and not action:
             return
+        strat = parsed.get("strategy")
+        strat_d = strat if isinstance(strat, dict) else None
+        entry, stop, target = _extract_bracket_levels(parsed, strat_d)
+        pit_ctx = _pit_context_from_kill_chain(req.kill_chain_snapshot)
         # Brutal graph gate BEFORE persist — no unvetted directional row lands in oracle_signals.
         if action in ("LONG", "SHORT"):
-            gd = _graph_gate_directional(
-                {
-                    "id": slug or f"zo-{(req.symbol or 'SPY').upper()}",
-                    "symbol": (req.symbol or "SPY").upper(),
-                    "action": action,
-                    "confidence": conf_f,
-                    "source": "Oracle",
-                }
-            )
+            candidate = {
+                "id": slug or f"zo-{(req.symbol or 'SPY').upper()}",
+                "symbol": (req.symbol or "SPY").upper(),
+                "action": action,
+                "confidence": conf_f,
+                "source": "Oracle",
+                "entry_price": entry,
+                "stop_price": stop,
+                "target_price": target,
+            }
+            gd = _graph_gate_directional(candidate, pit_context=pit_ctx or None)
             verdict = gd.get("final_verdict")
             if verdict == "KILLED_BY_GRAPH":
                 logger.info("zo payload KILLED by brutal graph: %s", gd.get("kill_reasons"))
@@ -165,8 +254,6 @@ def _persist_zo_payload(req: OracleRequest, parsed: dict) -> None:
                 action = "WATCH"
         from backend.app.signals.canonical_state import persist_oracle_signal
 
-        strat = parsed.get("strategy")
-        strat_d = strat if isinstance(strat, dict) else None
         persist_oracle_signal(
             slug=slug or f"zo-{(req.symbol or 'SPY').upper()}",
             title=req.title,
@@ -188,6 +275,11 @@ def _persist_decision_signal(
     slug: Optional[str],
     decision: Dict[str, Any],
     kill_chain_snapshot: Optional[Any] = None,
+    already_gated: bool = False,
+    entry_price: Optional[float] = None,
+    stop_price: Optional[float] = None,
+    target_price: Optional[float] = None,
+    pit_context: Optional[Dict[str, Any]] = None,
 ) -> None:
     """Bridge decide spine → Signal Brain feed via oracle_signals."""
     action = str(decision.get("action") or "").strip().upper()
@@ -203,17 +295,20 @@ def _persist_decision_signal(
     # Decide API often returns 0–1; ZO/signals master uses 0–100 when >10.
     if conf_f <= 1.0:
         conf_f = conf_f * 100.0
-    # Brutal graph gate BEFORE persist — no unvetted directional row lands in oracle_signals.
-    if action in ("LONG", "SHORT"):
-        gd = _graph_gate_directional(
-            {
-                "id": (slug or f"decide-{(symbol or 'SPY').upper()}").strip(),
-                "symbol": (symbol or "SPY").upper(),
-                "action": action,
-                "confidence": conf_f,
-                "source": "Oracle",
-            }
-        )
+    pit_ctx = pit_context if isinstance(pit_context, dict) else _pit_context_from_kill_chain(kill_chain_snapshot)
+    # Brutal graph gate BEFORE persist — skipped when caller already gated the same decision.
+    if (not already_gated) and action in ("LONG", "SHORT"):
+        candidate = {
+            "id": (slug or f"decide-{(symbol or 'SPY').upper()}").strip(),
+            "symbol": (symbol or "SPY").upper(),
+            "action": action,
+            "confidence": conf_f,
+            "source": "Oracle",
+            "entry_price": entry_price,
+            "stop_price": stop_price,
+            "target_price": target_price,
+        }
+        gd = _graph_gate_directional(candidate, pit_context=pit_ctx or None)
         verdict = gd.get("final_verdict")
         if verdict == "KILLED_BY_GRAPH":
             logger.info("decide signal KILLED by brutal graph: %s", gd.get("kill_reasons"))
@@ -376,6 +471,9 @@ def _decision_response(
     )
     effective_action = str(resp.get("action") or action or "").upper()
     graph_deliberation = None
+    pit_ctx = _pit_context_from_kill_chain(kill_chain_snapshot)
+    strat = decision.get("strategy") if isinstance(decision.get("strategy"), dict) else {}
+    entry, stop, target = _extract_bracket_levels(decision, strat)
     if ok and effective_action in ("LONG", "SHORT"):
         conf_val = decision.get("confidence")
         try:
@@ -391,7 +489,11 @@ def _decision_response(
                 "action": effective_action,
                 "confidence": conf_f,
                 "source": "Oracle",
-            }
+                "entry_price": entry,
+                "stop_price": stop,
+                "target_price": target,
+            },
+            pit_context=pit_ctx or None,
         )
         verdict = graph_deliberation.get("final_verdict")
         if verdict == "KILLED_BY_GRAPH":
@@ -414,6 +516,11 @@ def _decision_response(
             slug=slug,
             decision={**decision, "action": effective_action},
             kill_chain_snapshot=kill_chain_snapshot,
+            already_gated=True,
+            entry_price=entry,
+            stop_price=stop,
+            target_price=target,
+            pit_context=pit_ctx or None,
         )
     return resp
 

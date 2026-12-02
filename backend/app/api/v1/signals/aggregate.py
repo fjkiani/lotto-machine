@@ -1,4 +1,6 @@
 """GET /signals and /signals/master aggregate routes."""
+from __future__ import annotations
+
 import logging
 import os
 import time

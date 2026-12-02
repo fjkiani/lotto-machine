@@ -420,3 +420,322 @@ def test_signal_generator_langgraph_gate_drops_and_downgrades():
     for s in survivors:
         act = getattr(getattr(s, "action", None), "name", str(getattr(s, "action", "")))
         assert str(act).upper() not in ("SELL", "SHORT") or s is not bug
+
+
+# ── 12. C059 macro cascade NameError + veto (vix>22) ─────────────────────────
+
+def test_c059_macro_cascade_vix_high_pass_vs_veto_no_nameerror():
+    """vix>22 LONG must not NameError; c059 True survives, False is hard-killed."""
+    from backend.app.graph.signal_deliberation import deliberate_signal_before_fire
+
+    base = {
+        "id": "c059-long-spy",
+        "symbol": "SPY",
+        "action": "LONG",
+        "confidence": 84.0,
+        "entry_price": 735.00,
+        "stop_price": 733.50,
+        "target_price": 739.50,
+        "source": "Oracle",
+    }
+    pit_pass = {
+        "spot_price": 735.20,
+        "call_wall": 742.0,
+        "put_wall": 733.0,
+        "gex_regime": "POSITIVE",
+        "vix": 26.5,
+        "c059_macro_gate_pass": True,
+        "kill_chain_confluence": "TRIPLE",
+    }
+    out_pass = deliberate_signal_before_fire(dict(base), pit_context=dict(pit_pass))
+    assert out_pass["graph_deliberation"]["final_verdict"] == "FIRE_SIGNAL"
+    assert out_pass["action"] == "LONG"
+    assert "C059_MACRO_CASCADE_VETO" not in out_pass["graph_deliberation"]["kill_reasons"]
+
+    pit_fail = dict(pit_pass)
+    pit_fail["c059_macro_gate_pass"] = False
+    out_fail = deliberate_signal_before_fire(dict(base), pit_context=pit_fail)
+    gd = out_fail["graph_deliberation"]
+    assert gd["final_verdict"] == "KILLED_BY_GRAPH"
+    assert "C059_MACRO_CASCADE_VETO" in gd["kill_reasons"]
+    assert "C059_MACRO_CASCADE_VETO" in (gd.get("quant_ev_gate") or {}).get("hard_vetoes", [])
+
+
+# ── 13. Oracle decide: wall-synthesized brackets survive; above-call SHORT veto ─
+
+def test_oracle_decide_synthesizes_brackets_and_vetoes_above_call_wall(monkeypatch):
+    import backend.app.api.v1.oracle.decide as decide_mod
+    import backend.app.api.v1.oracle as oracle_pkg
+    from backend.app.signals import high_vix_regime_engine as hve
+
+    monkeypatch.setattr(oracle_pkg, "provider_configured", lambda _p: True)
+    monkeypatch.setattr(oracle_pkg, "active_provider", lambda _p=None: "gemini")
+    monkeypatch.setattr(
+        hve,
+        "vet_proposed_trade",
+        lambda **kwargs: {
+            "approved": True,
+            "veto": None,
+            "sizing": {"triple_kill": False, "no_trade": False, "recommended_size": 0.25},
+            "active_signals": [],
+            "evidence_tier": "VALIDATED_LEAD_OOS_PENDING",
+        },
+    )
+
+    # Aligned LONG with walls — missing entry/stop/target must synthesize, not false-kill.
+    monkeypatch.setattr(
+        oracle_pkg,
+        "decide_buy_sell",
+        lambda *a, **k: {
+            "action": "LONG",
+            "sentence": "aligned long at walls",
+            "confidence": 0.82,
+            "model": "test",
+            "tier": "decision",
+        },
+    )
+    long_resp = decide_mod._decision_response(
+        {
+            "action": "LONG",
+            "sentence": "aligned long at walls",
+            "confidence": 0.82,
+            "model": "test",
+            "tier": "decision",
+        },
+        "SPY",
+        0,
+        title="aligned long",
+        slug="decide-long-walls",
+        kill_chain_snapshot={
+            "spot_price": 731.0,
+            "put_wall": 730.0,
+            "call_wall": 736.0,
+            "vix": 18.0,
+            "gex_regime": "POSITIVE",
+            "c059_macro_gate_pass": True,
+            "kill_chain_confluence": "TRIPLE",
+        },
+        persist=False,
+    )
+    assert long_resp.get("vetoed_by_brutal_graph") is not True
+    assert long_resp["action"] == "LONG"
+    assert long_resp["graph_deliberation"]["final_verdict"] == "FIRE_SIGNAL"
+
+    # SHORT above call wall must veto to WATCH.
+    monkeypatch.setattr(
+        oracle_pkg,
+        "decide_buy_sell",
+        lambda *a, **k: {
+            "action": "SHORT",
+            "sentence": "short above call wall",
+            "confidence": 0.82,
+            "model": "test",
+            "tier": "decision",
+        },
+    )
+    short_resp = decide_mod._decision_response(
+        {
+            "action": "SHORT",
+            "sentence": "short above call wall",
+            "confidence": 0.82,
+            "model": "test",
+            "tier": "decision",
+        },
+        "SPY",
+        0,
+        title="short above wall",
+        slug="decide-short-above-wall",
+        kill_chain_snapshot={
+            "spot_price": 739.74,
+            "call_wall": 734.0,
+            "put_wall": 730.0,
+            "vix": 18.0,
+            "gex_regime": "POSITIVE",
+        },
+        persist=False,
+    )
+    assert short_resp["vetoed_by_brutal_graph"] is True
+    assert short_resp["action"] == "WATCH"
+    assert "SHORT_ABOVE_CALL_WALL_BREAKOUT" in short_resp["graph_deliberation"]["kill_reasons"]
+
+
+# ── 14. Smoke false-positive: prose "retest-high" / "backtest-" must NOT kill ─
+
+def test_prose_retest_backtest_description_is_not_smoke_killed():
+    from backend.app.graph.signal_deliberation import deliberate_signal_before_fire
+
+    signal = {
+        "id": "live-spy-breakout-001",
+        "slug": "institutional-sweep-confirmed",
+        "symbol": "SPY",
+        "action": "LONG",
+        "confidence": 84.0,
+        "entry_price": 735.00,
+        "stop_price": 733.50,
+        "target_price": 739.50,
+        "source": "Oracle",
+        "title": "Breakout retest-high",
+        "description": (
+            "Breakout retest-high confirmed after backtest-verified institutional sweep"
+        ),
+    }
+    out = deliberate_signal_before_fire(signal, pit_context=dict(STRONG_PIT))
+    gd = out["graph_deliberation"]
+    assert "SMOKE_TEST_SLUG" not in gd["kill_reasons"]
+    assert gd["final_verdict"] == "FIRE_SIGNAL"
+
+
+# ── 15. spot_price derived from entry_price when pit omits spot ───────────────
+
+def test_entry_price_spot_fallback_triggers_short_above_call_wall():
+    from backend.app.graph.signal_deliberation import deliberate_signal_before_fire
+
+    signal = {
+        "id": "live-spy-short-no-spot",
+        "symbol": "SPY",
+        "action": "SHORT",
+        "confidence": 59.9,
+        "entry_price": 738.95,
+        "stop_price": 739.55,
+        "target_price": 737.45,
+        "is_master": True,
+        "source": "SignalBrain",
+    }
+    pit = {
+        "call_wall": 734.0,
+        "put_wall": 730.0,
+        "gex_regime": "POSITIVE",
+        # spot_price intentionally omitted — must derive 738.95 from entry_price
+    }
+    out = deliberate_signal_before_fire(signal, pit_context=pit)
+    gd = out["graph_deliberation"]
+    assert "SHORT_ABOVE_CALL_WALL_BREAKOUT" in gd["kill_reasons"]
+    assert gd["final_verdict"] in ("DOWNGRADE_WATCH", "KILLED_BY_GRAPH")
+
+
+# ── 16. LiveSignalGenerator wires InstitutionalContext walls into the gate ───
+
+def test_signal_generator_passes_inst_context_walls_and_kills_short_above_call():
+    import sys
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    repo_root = Path(__file__).resolve().parents[1]
+    lm_core = str(repo_root / "live_monitoring" / "core")
+    if lm_core not in sys.path:
+        sys.path.insert(0, lm_core)
+    from signal_generator import SignalGenerator
+    from lottery_signals import LiveSignal, SignalAction
+
+    gen = SignalGenerator()
+    bug = LiveSignal(
+        symbol="SPY",
+        action=SignalAction.SELL,
+        entry_price=738.95,
+        stop_price=739.55,
+        target_price=737.45,
+        confidence=0.599,
+        is_master_signal=True,
+        is_actionable=True,
+    )
+    # InstitutionalContext-like object carrying walls/price (getattr path).
+    inst = SimpleNamespace(
+        spot_price=739.74,
+        call_wall=734.0,
+        put_wall=730.0,
+        gex_regime="POSITIVE",
+        vix=19.26,
+        wall_status="held",
+    )
+    survivors = gen._gate_live_signals_with_langgraph([bug], context=inst)
+    assert id(bug) not in [id(s) for s in survivors]
+
+
+# ── 17. Batch gate reuses per-symbol hydrated pit_context ────────────────────
+
+def test_batch_gate_reuses_per_symbol_hydrated_context(monkeypatch):
+    from backend.app.graph.signal_deliberation import pipeline as pl
+    from backend.app.graph.signal_deliberation import pit_context_node as pit_mod
+
+    calls = {"n": 0}
+
+    def _counting_hydrate(candidate):
+        calls["n"] += 1
+        return {
+            "symbol": str(candidate.get("symbol") or "SPY").upper(),
+            "spot_price": 735.2,
+            "call_wall": 742.0,
+            "put_wall": 733.0,
+            "gex_regime": "POSITIVE",
+            "vix": 17.5,
+            "c059_macro_gate_pass": True,
+            "kill_chain_confluence": "TRIPLE",
+        }
+
+    monkeypatch.setattr(pit_mod, "_hydrate_pit_context", _counting_hydrate)
+    monkeypatch.setattr(pl, "_hydrate_pit_context", _counting_hydrate, raising=False)
+    # Patch the import site used inside gate_signals_through_brutal_graph
+    import backend.app.graph.signal_deliberation.pit_context_node as real_pit
+
+    monkeypatch.setattr(real_pit, "_hydrate_pit_context", _counting_hydrate)
+
+    signals = []
+    for i in range(5):
+        signals.append(
+            {
+                "id": f"batch-spy-{i}",
+                "symbol": "SPY",
+                "action": "LONG",
+                "confidence": 84.0,
+                "entry_price": 735.00,
+                "stop_price": 733.50,
+                "target_price": 739.50,
+                "source": "Oracle",
+            }
+        )
+    # Also mix in a second symbol once to prove cache is per-symbol.
+    signals.append(
+        {
+            "id": "batch-qqq-0",
+            "symbol": "QQQ",
+            "action": "LONG",
+            "confidence": 84.0,
+            "entry_price": 500.00,
+            "stop_price": 498.00,
+            "target_price": 506.00,
+            "source": "Oracle",
+        }
+    )
+
+    survivors, counts = pl.gate_signals_through_brutal_graph(signals, pit_context=None, drop_killed=False)
+    assert counts["gated"] == 6
+    # SPY hydrated once + QQQ hydrated once == 2 (not 6).
+    assert calls["n"] == 2
+    assert len(survivors) == 6
+
+
+# ── 18. Non-Oracle missing brackets still FATAL_GEOMETRY ─────────────────────
+
+def test_non_oracle_missing_levels_still_fatal_geometry():
+    from backend.app.graph.signal_deliberation import deliberate_signal_before_fire
+
+    signal = {
+        "id": "signalbrain-no-levels",
+        "symbol": "SPY",
+        "action": "LONG",
+        "confidence": 90.0,
+        "source": "SignalBrain",
+        # entry/stop/target intentionally omitted
+    }
+    out = deliberate_signal_before_fire(
+        signal,
+        pit_context={
+            "spot_price": 731.0,
+            "put_wall": 730.0,
+            "call_wall": 736.0,
+            "vix": 18.0,
+        },
+    )
+    gd = out["graph_deliberation"]
+    assert gd["final_verdict"] == "KILLED_BY_GRAPH"
+    assert "FATAL_GEOMETRY_INVALID_LEVELS" in gd["kill_reasons"]

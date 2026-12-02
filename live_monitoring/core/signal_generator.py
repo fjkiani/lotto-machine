@@ -8,8 +8,10 @@ SIGNAL GENERATOR - Pure signal generation logic
 DP bounce win-rate labels (legacy 89.8% claims) are UNPROVEN_BOUNCE_ARTIFACT — not sizing inputs.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import Any, Optional, List, Union
+from typing import Any, Dict, List, Optional, Union
 from datetime import datetime
 import logging
 import sys
@@ -248,6 +250,33 @@ class SignalGenerator:
             logger.error(f"Error generating signals: {e}")
             return []
             
+    @staticmethod
+    def _pit_context_from_inst_context(context: Any) -> Optional[Dict[str, Any]]:
+        """Extract non-None wall/price fields from InstitutionalContext or dict for the gate."""
+        if context is None:
+            return None
+        keys = (
+            "spot_price",
+            "current_price",
+            "call_wall",
+            "put_wall",
+            "gex_regime",
+            "vix",
+            "wall_status",
+        )
+        out: Dict[str, Any] = {}
+        if isinstance(context, dict):
+            getter = context.get
+        else:
+            getter = lambda k, default=None: getattr(context, k, default)  # noqa: E731
+        for key in keys:
+            val = getter(key)
+            if val is not None:
+                out[key] = val
+        if "spot_price" not in out and "current_price" in out:
+            out["spot_price"] = out["current_price"]
+        return out or None
+
     def _gate_live_signals_with_langgraph(self, signals: List, context: Any = None) -> List:
         """Run directional LiveSignals through the cyclic deliberation graph (fail-closed)."""
         if not getattr(self, "use_langgraph_gate", True) or not signals:
@@ -266,6 +295,7 @@ class SignalGenerator:
                     ]
             return signals
 
+        ctx_dict = self._pit_context_from_inst_context(context)
         survivors: List = []
         for sig in signals:
             raw_action = getattr(sig, "action", None)
@@ -293,7 +323,9 @@ class SignalGenerator:
                 "source": type(sig).__name__,
             }
             try:
-                gated = deliberate_signal_before_fire(candidate, allow_llm=False)
+                gated = deliberate_signal_before_fire(
+                    candidate, pit_context=ctx_dict or None, allow_llm=False
+                )
             except Exception as exc:
                 logger.error("brutal graph gate failure; fail-closed: %s", exc)
                 sig.is_master_signal = False

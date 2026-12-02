@@ -76,7 +76,7 @@ def _structural_contradictions(
     elif action == "LONG":
         if spot is not None and put_wall and spot < put_wall * 0.998:
             contradictions.append(LONG_BELOW_PUT_WALL)
-        if vix > 22.0 and c059_macro_gate_pass is False:
+        if vix > 22.0 and c059_pass is False:
             contradictions.append(C059_MACRO_CASCADE_VETO)
             hard_vetoes.append(C059_MACRO_CASCADE_VETO)
 
