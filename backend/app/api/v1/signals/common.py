@@ -325,6 +325,7 @@ def _inject_kill_chain(signals: List[dict], kc: dict) -> List[dict]:
                     )
 
         # ── Kill Chain adjustments ────────────────────────────────────────
+        sig.setdefault("confidence_raw", sig.get("confidence", 50))
         if verdict == "BOOST":
             sig["confidence"] = min(int(sig["confidence"] + 15), 99)
             sig["warnings"].append(f"Kill Chain BOOST (+15): {score}pts")
@@ -338,6 +339,10 @@ def _inject_kill_chain(signals: List[dict], kc: dict) -> List[dict]:
                 sig["confidence"] = min(int(sig["confidence"]), 25)
                 sig["warnings"].append(
                     f"Kill Chain WAR_VETO — LONG suppressed ({score}pts, was {original_conf}%)"
+                )
+            elif sig_action == "SHORT" and kc_direction == "BEARISH":
+                sig["warnings"].append(
+                    f"Kill Chain WAR_VETO (BEARISH-aligned SHORT preserved): {score}pts"
                 )
             else:
                 sig["confidence"] = min(int(sig["confidence"]), 65)

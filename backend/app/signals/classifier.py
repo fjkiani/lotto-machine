@@ -91,6 +91,12 @@ def classify_alert(
         if "overnight" in at:
             return "WATCH", 50
         if "level_watcher" in at:
+            m_gate = re.search(r"Gate:.*?PASS:\s*(LONG|SHORT)\b", desc, re.IGNORECASE)
+            if m_gate:
+                lw_action = m_gate.group(1).upper()
+                m_prob = re.search(r"Bounce Probability:\*{0,2}\s*(\d+(?:\.\d+)?)\s*%", desc, re.IGNORECASE)
+                lw_conf = int(round(float(m_prob.group(1)))) if m_prob else 78
+                return lw_action, max(65, min(92, lw_conf))
             return "WATCH", 65
         if "options_flow" in at or "options_alert" in at:
             # Options flow without bias tag — treat as WATCH

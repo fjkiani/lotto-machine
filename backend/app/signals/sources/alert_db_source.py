@@ -167,6 +167,30 @@ def fetch_alert_db_signals(
                 continue
 
             levels = _build_levels(action, entry_price)
+            # If the alert embeds explicit Entry/Stop/Target brackets (e.g. LevelWatcher), preserve them.
+            import re as _re
+            m_e = _re.search(r"\*\*Entry:\*\*\s*\$?(\d+(?:\.\d+)?)", description, _re.IGNORECASE)
+            m_s = _re.search(r"\*\*Stop:\*\*\s*\$?(\d+(?:\.\d+)?)", description, _re.IGNORECASE)
+            m_t = _re.search(r"\*\*Target:\*\*\s*\$?(\d+(?:\.\d+)?)", description, _re.IGNORECASE)
+            if m_e and m_s and m_t:
+                try:
+                    p_e, p_s, p_t = float(m_e.group(1)), float(m_s.group(1)), float(m_t.group(1))
+                    if p_e > 0 and p_s > 0 and p_t > 0:
+                        entry_price = p_e
+                        risk_abs = abs(p_e - p_s)
+                        rew_abs = abs(p_t - p_e)
+                        rr_calc = round(rew_abs / risk_abs, 2) if risk_abs > 0 else 0.0
+                        t_pct = round(rew_abs / p_e * 100, 2)
+                        s_pct = round(risk_abs / p_e * 100, 2)
+                        levels = {
+                            "target_price": p_t,
+                            "stop_price": p_s,
+                            "risk_reward": rr_calc,
+                            "target_pct_str": f"+{t_pct}%" if action == "LONG" else f"-{t_pct}%",
+                            "stop_pct_str": f"-{s_pct}%" if action == "LONG" else f"+{s_pct}%",
+                        }
+                except ValueError:
+                    pass
 
             # Build reasoning from all available text fields
             title = r.get("title", alert_type)

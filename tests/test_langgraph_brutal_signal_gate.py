@@ -787,3 +787,59 @@ def test_allow_llm_prosecutor_unwraps_complete_chat_dict(monkeypatch):
     assert gd["red_team_attack"]["llm_used"] is True
     assert "FATAL CONTRADICTION" in (gd["red_team_attack"]["llm_note"] or "")
 
+
+def test_level_watcher_2026_12_04_real_bracket_deliberation_fire():
+    """Real 2026-12-04 alert_1585 LEVEL_WATCHER_SIGNAL must parse directional SHORT + exact 2.0:1 bracket and survive brutal graph."""
+    from backend.app.graph.signal_deliberation import deliberate_signal_before_fire
+    from backend.app.signals.classifier import classify_alert
+
+    desc = (
+        "**SPY** approaching **$730.22** BATTLEGROUND level\n\n"
+        "**Pattern Match:** touch_1 (97.9%), morning (71.0%), vol_2m_plus (92.5%)\n"
+        "**Bounce Probability:** 87.1%\n"
+        "**Touch Count:** 1 | **Time:** MORNING\n\n"
+        "**Entry:** $729.72\n"
+        "**Stop:** $733.22\n"
+        "**Target:** $722.72\n"
+        "**R:R:** 2.0:1\n\n"
+        "Gate: ✅ PASS: SHORT SPY (3 gates passed | 1.0x size)\n"
+        "Sizing: 1.0x"
+    )
+    action, conf = classify_alert("LEVEL_WATCHER_SIGNAL", desc)
+    assert action == "SHORT"
+    assert conf == 87
+
+    out = deliberate_signal_before_fire(
+        {
+            "id": "alert_1585",
+            "symbol": "SPY",
+            "type": "LEVEL_WATCHER_SIGNAL",
+            "action": action,
+            "confidence": 77,
+            "confidence_raw": conf,
+            "entry_price": 729.72,
+            "stop_price": 733.22,
+            "target_price": 722.72,
+            "source": "AlertDB:level_watcher",
+            "dp_edge_evidence_tier": "UNPROVEN_BOUNCE_ARTIFACT",
+            "is_master": True,
+        },
+        pit_context={
+            "spot_price": 727.71,
+            "call_wall": 735.0,
+            "put_wall": 720.0,
+            "gex_regime": "NEGATIVE",
+            "vix": 20.81,
+            "c059_macro_gate_pass": True,
+            "kill_chain_confluence": "DOUBLE",
+        },
+        allow_llm=False,
+    )
+    gd = out["graph_deliberation"]
+    assert gd["final_verdict"] == "FIRE_SIGNAL"
+    assert gd["final_action"] == "SHORT"
+    assert gd["master_eligible"] is True
+    assert gd["quant_ev_gate"]["rr_ratio"] == 2.0
+    assert gd["quant_ev_gate"]["net_ev_2x_bps"] > 20.0
+
+

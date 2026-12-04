@@ -44,12 +44,12 @@ def _llm_chat(messages: List[Dict[str, str]]) -> Optional[str]:
         prov = None
         if google_billing_dead() and provider_configured("openrouter"):
             prov = "openrouter"
-        res = complete_chat(messages, max_tokens=220, timeout=LLM_TIMEOUT_SECONDS, provider=prov)
+        res = complete_chat(messages, max_tokens=600, timeout=LLM_TIMEOUT_SECONDS, provider=prov)
         if isinstance(res, dict):
             text = str(res.get("content") or "").strip()
             if not text and prov is None and provider_configured("openrouter"):
                 res2 = complete_chat(
-                    messages, max_tokens=220, timeout=LLM_TIMEOUT_SECONDS, provider="openrouter"
+                    messages, max_tokens=600, timeout=LLM_TIMEOUT_SECONDS, provider="openrouter"
                 )
                 if isinstance(res2, dict):
                     text = str(res2.get("content") or "").strip()
