@@ -146,6 +146,8 @@ def deliberate_signal_before_fire(
         "master_eligible": master_eligible,
         "rounds_executed": int(result.get("round_index") or 0),
         "quant_ev_gate": dict(result.get("quant_ev_gate") or {}),
+        "red_team_attack": dict(result.get("red_team_attack") or {}),
+        "rebuttal_case": dict(result.get("rebuttal_case") or {}),
         "kill_reasons": sorted(set(result.get("kill_reasons") or [])),
         "audit_trail": audit_trail,
         "summary_sentence": result.get("summary_sentence") or "",

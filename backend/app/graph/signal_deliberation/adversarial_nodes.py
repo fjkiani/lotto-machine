@@ -22,7 +22,7 @@ MASTER_CONF_MIN = 75.0
 MASTER_RR_MIN = 1.8
 MASTER_EV_MIN = 5.0
 ESCALATION_STEP = 12.0
-LLM_TIMEOUT_SECONDS = 4.5
+LLM_TIMEOUT_SECONDS = 12.0
 VISIBLE_WATCH_SOURCES = ("signalbrain", "synthesis", "live", "darkpooltrend", "oracle")
 
 
@@ -30,7 +30,7 @@ def _provider_ready() -> bool:
     try:
         from backend.app.graph.llm_client.provider import provider_configured
 
-        return bool(provider_configured())
+        return any(provider_configured(p) for p in ("openrouter", "gemini", "grok"))
     except Exception:
         return False
 
@@ -38,8 +38,25 @@ def _provider_ready() -> bool:
 def _llm_chat(messages: List[Dict[str, str]]) -> Optional[str]:
     try:
         from backend.app.graph.llm_client.complete import complete_chat
+        from backend.app.graph.llm_client.provider import provider_configured
+        from backend.app.graph.llm_client.state import google_billing_dead
 
-        return complete_chat(messages, timeout=LLM_TIMEOUT_SECONDS)
+        prov = None
+        if google_billing_dead() and provider_configured("openrouter"):
+            prov = "openrouter"
+        res = complete_chat(messages, max_tokens=220, timeout=LLM_TIMEOUT_SECONDS, provider=prov)
+        if isinstance(res, dict):
+            text = str(res.get("content") or "").strip()
+            if not text and prov is None and provider_configured("openrouter"):
+                res2 = complete_chat(
+                    messages, max_tokens=220, timeout=LLM_TIMEOUT_SECONDS, provider="openrouter"
+                )
+                if isinstance(res2, dict):
+                    text = str(res2.get("content") or "").strip()
+            return text or None
+        if isinstance(res, str):
+            return res.strip() or None
+        return None
     except Exception:
         return None
 

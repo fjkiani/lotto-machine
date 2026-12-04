@@ -120,18 +120,27 @@ async def _zo_analyze(req: OracleRequest, effective: str, tier: str, persist: bo
                 parsed = {}
             if persist:
                 _persist_zo_payload(req, parsed if isinstance(parsed, dict) else {})
-            orch_action = (
-                (parsed.get("action") if isinstance(parsed, dict) else None)
+            raw_act = (
+                (
+                    parsed.get("action")
+                    or parsed.get("direction")
+                    or parsed.get("verdict")
+                    if isinstance(parsed, dict)
+                    else None
+                )
                 or req.action
-                or ""
+                or "WATCH"
             )
+            norm_act = str(raw_act).strip().upper()
+            if norm_act not in ("LONG", "SHORT", "WATCH"):
+                norm_act = "WATCH"
             fields = _llm_fields()
             resp = {
                 "analysis": text,
                 "parsed": parsed or None,
                 "error": False,
                 "mode": mode,
-                "action": str(orch_action).upper() if orch_action else None,
+                "action": norm_act,
                 **fields,
             }
             sym = (req.symbol or "SPY").upper()
@@ -139,6 +148,30 @@ async def _zo_analyze(req: OracleRequest, effective: str, tier: str, persist: bo
                 resp = _apply_regime_gate_to_oracle_response(
                     resp, sym, resp["action"], _kill_count_from_request(req)
                 )
+            if resp.get("action") in ("LONG", "SHORT"):
+                from .decide import _graph_gate_directional
+
+                conf_raw = parsed.get("confidence") if isinstance(parsed, dict) else None
+                try:
+                    conf_f = float(conf_raw) if conf_raw is not None else 60.0
+                except (TypeError, ValueError):
+                    conf_f = 60.0
+                if 0.0 < conf_f <= 1.0:
+                    conf_f *= 100.0
+                gd = _graph_gate_directional(
+                    {
+                        "id": req.slug or f"zo-{sym}",
+                        "symbol": sym,
+                        "action": resp["action"],
+                        "confidence": conf_f,
+                        "source": "Oracle",
+                    }
+                )
+                resp["graph_deliberation"] = gd
+                if gd.get("final_verdict") in ("KILLED_BY_GRAPH", "DOWNGRADE_WATCH"):
+                    resp["action"] = "WATCH"
+                    if gd.get("final_verdict") == "KILLED_BY_GRAPH":
+                        resp["vetoed_by_brutal_graph"] = True
             return resp
         except Exception as exc:
             last_err = str(exc)
@@ -170,7 +203,15 @@ async def oracle_analyze(req: OracleRequest, request: Request):
     """
     chosen = (request.query_params.get("provider") or req.provider or "").strip() or None
     effective = _pkg("active_provider", active_provider)(chosen)
-    mode = (request.query_params.get("mode") or req.mode or "analyze").strip().lower()
+    from .decide import decide_buy_sell as _orig_decide_buy_sell
+
+    decide_patched = _pkg("decide_buy_sell", _orig_decide_buy_sell) is not _orig_decide_buy_sell
+    raw_mode = (request.query_params.get("mode") or req.mode or "").strip().lower()
+    raw_tier = (request.query_params.get("tier") or req.tier or "").strip().lower()
+    if not raw_mode and (decide_patched or raw_tier in ("decision", "cascade")):
+        mode = "decide"
+    else:
+        mode = raw_mode or "analyze"
     tier = (
         request.query_params.get("tier")
         or req.tier

@@ -739,3 +739,51 @@ def test_non_oracle_missing_levels_still_fatal_geometry():
     gd = out["graph_deliberation"]
     assert gd["final_verdict"] == "KILLED_BY_GRAPH"
     assert "FATAL_GEOMETRY_INVALID_LEVELS" in gd["kill_reasons"]
+
+
+# ── 20. allow_llm=True unwraps dict return from complete_chat cleanly ────────
+
+def test_allow_llm_prosecutor_unwraps_complete_chat_dict(monkeypatch):
+    from backend.app.graph import llm_client
+    from backend.app.graph.llm_client import complete as complete_mod
+    from backend.app.graph.llm_client import provider as provider_mod
+    from backend.app.graph.signal_deliberation import deliberate_signal_before_fire
+
+    monkeypatch.setattr(provider_mod, "provider_configured", lambda _p=None: True)
+    monkeypatch.setattr(
+        complete_mod,
+        "complete_chat",
+        lambda *_a, **_k: {
+            "content": "FATAL CONTRADICTION: shorting SPY +$5.74 above $734 Call Wall in positive GEX squeeze.",
+            "provider": "openrouter",
+            "model": "test-free-model",
+            "error": None,
+        },
+    )
+    _ = llm_client  # ensure package loaded
+    out = deliberate_signal_before_fire(
+        {
+            "id": "SYNTHESIS_SPY_2026-12-01",
+            "symbol": "SPY",
+            "action": "SHORT",
+            "confidence": 59.9,
+            "entry_price": 738.95,
+            "stop_price": 739.55,
+            "target_price": 737.45,
+            "source": "SignalBrain",
+            "is_master": True,
+        },
+        pit_context={
+            "spot_price": 739.74,
+            "call_wall": 734.0,
+            "put_wall": 730.0,
+            "gex_regime": "POSITIVE",
+            "vix": 19.26,
+        },
+        allow_llm=True,
+    )
+    gd = out["graph_deliberation"]
+    assert gd["final_verdict"] == "KILLED_BY_GRAPH"
+    assert gd["red_team_attack"]["llm_used"] is True
+    assert "FATAL CONTRADICTION" in (gd["red_team_attack"]["llm_note"] or "")
+
