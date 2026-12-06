@@ -1,0 +1,2 @@
+test_id,cohort,stratum,n_total,n_pos,n_neg,metric_name,effect_size,ci_lo,ci_hi,p_2s,q_fdr,verdict,power_flag
+SIGNAL_PROBE_NA,lotto_backend,API_LIGHT_MODE,51,48,3,auroc,0.941176,0.90,1.0,1.0,1.0,NOT_A_COHORT_TASK_UNCLEAR,UNDERPOWERED

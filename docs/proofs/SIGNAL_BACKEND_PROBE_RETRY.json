@@ -1,0 +1,319 @@
+{
+  "at": "2026-12-06T12:48:34.503716+00:00",
+  "cases": [
+    {
+      "method": "GET",
+      "path": "/api/v1/signals/replay?date=2026-12-05",
+      "http_status": 200,
+      "elapsed_sec": 0.518,
+      "ok": true,
+      "top_keys": [
+        "mode",
+        "date",
+        "evaluated_at_utc",
+        "symbols_replayed",
+        "session_tape_1m",
+        "recorded_signals_alignment",
+        "alpaca_orders_alignment",
+        "regime_c059_evaluations",
+        "gate_and_guardian_audit",
+        "bar_by_bar_detector_replay"
+      ],
+      "error": null,
+      "sample": {
+        "mode": "session_replay",
+        "date": "2026-12-05",
+        "evaluated_at_utc": "2026-12-06T12:48:34.139895+00:00",
+        "symbols_replayed": [],
+        "session_tape_1m": {},
+        "recorded_signals_alignment": {
+          "raw_alerts_on_date": 0,
+          "directional_signals_aligned": 0,
+          "wins": 0,
+          "losses": 0,
+          "win_rate_pct": 0.0,
+          "signals": []
+        },
+        "alpaca_orders_alignment": {
+          "orders_count": 0,
+          "orders": []
+        },
+        "regime_c059_evaluations": []
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/oracle/regime-check",
+      "http_status": 200,
+      "elapsed_sec": 0.008,
+      "ok": true,
+      "top_keys": [
+        "symbol",
+        "proposed_action",
+        "approved",
+        "reasons",
+        "features",
+        "active_signals",
+        "veto",
+        "veto_reason",
+        "sizing",
+        "evidence_tier",
+        "gemini_conviction",
+        "c059_macro_gate",
+        "c059_strict_eligibility",
+        "credit_rate_telemetry",
+        "spy_hedge_ticket"
+      ],
+      "error": null,
+      "sample": {
+        "symbol": "SPY",
+        "proposed_action": "LONG",
+        "approved": true,
+        "reasons": [],
+        "features": {
+          "as_of": "2026-12-04T00:00:00",
+          "day": "2026-12-04",
+          "open": 734.1099853515625,
+          "close": 728.0800170898438,
+          "gap_signal": -0.006858961788001938,
+          "c059_gap_pass": true,
+          "ret1": -0.015016607180825314,
+          "ret5": -0.0003295120715641753,
+          "sma20": 734.0824981689453,
+          "sma50": 753.8937951660156,
+          "prior20high": 765.969970703125,
+          "volume_ratio": 0.8603312546216455,
+          "vix": 21.670000076293945,
+          "vix_asof_day": "2026-12-04",
+          "vix3m": 22.540000915527344,
+          "vix3m_asof_day": "2026-12-04",
+          "vix_term_ratio": 0.9614019164198847,
+          "vix_backwardation": false,
+          "regime": "MID",
+          "downtrend": true
+        },
+        "active_signals": [],
+        "veto": null,
+        "veto_reason": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/signals/deliberate",
+      "http_status": 200,
+      "elapsed_sec": 0.352,
+      "ok": true,
+      "top_keys": [
+        "signal",
+        "graph_deliberation",
+        "audit_trail",
+        "quant_ev_gate"
+      ],
+      "error": null,
+      "sample": {
+        "signal": {
+          "symbol": "SPY",
+          "action": "BUY",
+          "confidence": 80.0,
+          "entry_price": 600,
+          "type": "BREAKOUT",
+          "is_master": false,
+          "is_primary": false,
+          "graph_deliberation": {
+            "run_id": "delib-fed34da7d1ce",
+            "final_verdict": "FIRE_SIGNAL",
+            "original_action": "BUY",
+            "final_action": "BUY",
+            "calibrated_confidence": 80.0,
+            "master_eligible": false,
+            "rounds_executed": 1,
+            "quant_ev_gate": {
+              "evaluated": false,
+              "reason": "non_directional_BUY",
+              "geometry_valid": true,
+              "passes_ev_2x": true,
+              "hard_vetoes": [],
+              "contradictions": []
+            },
+            "red_team_attack": {
+              "severity_score": 22.0,
+              "contradictions": [],
+              "fatal_flaw": null,
+              "round_index": 1,
+              "llm_used": false,
+              "llm_note": null
+            },
+            "rebuttal_case": {},
+            "kill_reasons": [],
+            "audit_trail": [
+              {
+                "node": "pit_context",
+                "ts": 1796561314.1535127,
+                "action": "BUY",
+                "symbol": "SPY"
+              },
+              {
+                "node": "quant_ev_stress",
+                "skipped": true,
+                "action": "BUY"
+              },
+              {
+                "node": "proponent",
+                "conviction_raw": 80.0,
+                "rr_ratio": null
+              },
+              {
+                "node": "red_team_prosecutor",
+                "severity_score": 22.0,
+                "fatal_flaw": null,
+                "round_index": 1
+              },
+              {
+                "node": "chief_risk_arbiter",
+                "final_verdict": "FIRE_SIGNAL",
+                "final_action": "BUY",
+                "master_eligible": false,
+                "severity_score": 22.0
+              }
+            ],
+            "summary_sentence": "SPY BUY survives brutal graph deliberation (severity=22, EV2x=Nonebps, rr=None).",
+            "elapsed_ms": 350.0
+          }
+        },
+        "graph_deliberation": {
+          "run_id": "delib-fed34da7d1ce",
+          "final_verdict": "FIRE_SIGNAL",
+          "original_action": "BUY",
+          "final_action": "BUY",
+          "calibrated_confidence": 80.0,
+          "master_eligible": false,
+          "rounds_executed": 1,
+          "quant_ev_gate": {
+            "evaluated": false,
+            "reason": "non_directional_BUY",
+            "geometry_valid": true,
+            "passes_ev_2x": true,
+            "hard_vetoes": [],
+            "contradictions": []
+          },
+          "red_team_attack": {
+            "severity_score": 22.0,
+            "contradictions": [],
+            "fatal_flaw": null,
+            "round_index": 1,
+            "llm_used": false,
+            "llm_note": null
+          },
+          "rebuttal_case": {},
+          "kill_reasons": [],
+          "audit_trail": [
+            {
+              "node": "pit_context",
+              "ts": 1796561314.1535127,
+              "action": "BUY",
+              "symbol": "SPY"
+            },
+            {
+              "node": "quant_ev_stress",
+              "skipped": true,
+              "action": "BUY"
+            },
+            {
+              "node": "proponent",
+              "conviction_raw": 80.0,
+              "rr_ratio": null
+            },
+            {
+              "node": "red_team_prosecutor",
+              "severity_score": 22.0,
+              "fatal_flaw": null,
+              "round_index": 1
+            },
+            {
+              "node": "chief_risk_arbiter",
+              "final_verdict": "FIRE_SIGNAL",
+              "final_action": "BUY",
+              "master_eligible": false,
+              "severity_score": 22.0
+            }
+          ],
+          "summary_sentence": "SPY BUY survives brutal graph deliberation (severity=22, EV2x=Nonebps, rr=None).",
+          "elapsed_ms": 350.0
+        },
+        "audit_trail": [
+          {
+            "node": "pit_context",
+            "ts": 1796561314.1535127,
+            "action": "BUY",
+            "symbol": "SPY"
+          },
+          {
+            "node": "quant_ev_stress",
+            "skipped": true,
+            "action": "BUY"
+          },
+          {
+            "node": "proponent",
+            "conviction_raw": 80.0,
+            "rr_ratio": null
+          },
+          {
+            "node": "red_team_prosecutor",
+            "severity_score": 22.0,
+            "fatal_flaw": null,
+            "round_index": 1
+          },
+          {
+            "node": "chief_risk_arbiter",
+            "final_verdict": "FIRE_SIGNAL",
+            "final_action": "BUY",
+            "master_eligible": false,
+            "severity_score": 22.0
+          }
+        ],
+        "quant_ev_gate": {
+          "evaluated": false,
+          "reason": "non_directional_BUY",
+          "geometry_valid": true,
+          "passes_ev_2x": true,
+          "hard_vetoes": [],
+          "contradictions": []
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/signals/outcomes/scorecard",
+      "http_status": 200,
+      "elapsed_sec": 0.002,
+      "ok": true,
+      "top_keys": [
+        "total_signals",
+        "active",
+        "closed",
+        "wins",
+        "losses",
+        "expired",
+        "win_rate",
+        "avg_win_pct",
+        "avg_loss_pct",
+        "total_pnl_pct",
+        "profit_factor",
+        "best_trade",
+        "worst_trade",
+        "recent_trades"
+      ],
+      "error": null,
+      "sample": {
+        "total_signals": 1,
+        "active": 0,
+        "closed": 1,
+        "wins": 0,
+        "losses": 1,
+        "expired": 0,
+        "win_rate": 0.0,
+        "avg_win_pct": 0
+      }
+    }
+  ]
+}

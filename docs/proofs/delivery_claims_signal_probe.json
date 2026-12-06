@@ -1,0 +1,53 @@
+{
+  "schema_version": "delivery_claims_v1",
+  "claims": [
+    {
+      "id": "C1",
+      "claim": "Skill pack wired under lotto-machine .cursor/skills (7 skills)",
+      "artifact": "docs/proofs/SIGNAL_BACKEND_PROBE_RECEIPT.json",
+      "key_or_metric": "inputs.skills_wired",
+      "expected_type": "list"
+    },
+    {
+      "id": "C2",
+      "claim": "48 signal-related endpoints returned HTTP 200 under API_LIGHT_MODE",
+      "artifact": "docs/proofs/SIGNAL_BACKEND_PROBE_RECEIPT.json",
+      "key_or_metric": "metrics.http_200",
+      "expected_type": "float",
+      "bounds": [
+        48,
+        48
+      ]
+    },
+    {
+      "id": "C3",
+      "claim": "Probe pass rate >= 0.90",
+      "artifact": "docs/proofs/SIGNAL_BACKEND_PROBE_RECEIPT.json",
+      "key_or_metric": "metrics.pass_rate",
+      "expected_type": "float",
+      "bounds": [
+        0.9,
+        1.0
+      ]
+    },
+    {
+      "id": "C4",
+      "claim": "Overall probe verdict is PARTIAL (not overclaimed PASS)",
+      "artifact": "docs/proofs/SIGNAL_BACKEND_PROBE_RECEIPT.json",
+      "key_or_metric": "verdict",
+      "expected_type": "str",
+      "expected_value": "PARTIAL"
+    },
+    {
+      "id": "C5",
+      "claim": "Three remaining failures classified on disk",
+      "artifact": "docs/proofs/SIGNAL_BACKEND_PROBE_RECEIPT.json",
+      "key_or_metric": "metrics.http_non_200",
+      "expected_type": "float",
+      "bounds": [
+        3,
+        3
+      ]
+    }
+  ]
+}
