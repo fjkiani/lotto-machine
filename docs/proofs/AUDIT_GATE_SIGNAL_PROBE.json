@@ -1,9 +1,0 @@
-{
-  "gate_status": "PASS",
-  "receipt_path": "docs/proofs/SIGNAL_BACKEND_PROBE_RECEIPT.json",
-  "receipt_sha256": "635ab7a821180a09af2ddaf94607983821e48d85693b1c2242b1bbeaf8992283",
-  "receipt_bytes": 21679,
-  "tables_audited": [],
-  "violation_count": 0,
-  "violations": []
-}

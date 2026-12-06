@@ -1,7 +1,0 @@
-{
-  "gate_status": "PASS",
-  "table_path": "docs/proofs/cohort_stats_signal_probe_na.csv",
-  "rows_checked": 1,
-  "violation_count": 0,
-  "violations": []
-}
